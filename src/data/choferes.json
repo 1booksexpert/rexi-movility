@@ -218,5 +218,37 @@
       "UAT Entrada por Lomas",
       "UAT - Entrada por Boulevard"
     ]
+  },
+  {
+    "nombre": "Juan Guzman boni",
+    "telefono": "5537479831",
+    "titulo": "Particular",
+    "zona": "Cdmx",
+    "placa": "Myg083c",
+    "unidad": "Chevrolet beet rojo",
+    "plan": "pro",
+    "pago": "mensual",
+    "id": "juan-guzman-boni",
+    "servicios": [
+      {
+        "nombre": "Traslados locales",
+        "icono": "🚕",
+        "descripcion": "Traslados dentro de la ciudad.",
+        "mensaje": "Hola, necesito un traslado local."
+      },
+      {
+        "nombre": "Aeropuerto",
+        "icono": "✈️",
+        "descripcion": "Salida programada al aeropuerto.",
+        "mensaje": "Hola, quiero cotizar un traslado al aeropuerto."
+      },
+      {
+        "nombre": "Paquetería urgente",
+        "icono": "📦",
+        "descripcion": "Sobres y paquetes pequeños el mismo día.",
+        "mensaje": "Hola, necesito enviar un sobre o paquete urgente."
+      }
+    ],
+    "fechaAlta": "2026-12-07"
   }
 ]
