@@ -36,7 +36,7 @@
   function cargar() {
     return api("datos").then(function (d) { D = d; $("#login").hidden = true; $("#app").hidden = false; try { sessionStorage.setItem("rexi-admin", clave); } catch (e) {} pintar(); });
   }
-  function pintar() { pintarResumen(); pintarC(); pintarF(); pintarP(); }
+  function pintar() { pintarResumen(); pintarC(); pintarF(); pintarP(); pintarI(); }
 
   function pintarResumen() {
     var n = D.choferes, act = n.filter(function (c) { return c.activo !== false; }).length;
@@ -375,18 +375,94 @@
       .then(function () { b.disabled = false; });
   });
 
+  // ---- Invitaciones: enlace de un solo uso para que el chofer se registre solo
+  function enlaceInv(t) { return SITIO + "/registro/?t=" + t; }
+  function fechaCorta(iso) { var d = new Date(iso); return isNaN(d.getTime()) ? "" : d.toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" }); }
+  function diasInv(iso) { var ms = Date.parse(iso) - Date.now(); return isNaN(ms) ? null : Math.ceil(ms / 86400000); }
+  function telBonito(t) { t = String(t || ""); return t.length === 10 ? t.slice(0, 3) + " " + t.slice(3, 6) + " " + t.slice(6) : t; }
+  function mensajeInv(t, v) {
+    return "Hola, soy de REXI Movilidad 🚕 Te invito a manejar con nosotros.\n\n" +
+      "Regístrate aquí en 2 minutos: " + enlaceInv(v.token) + "\n\n" +
+      "Es tu enlace personal, sirve una sola vez" + (v.expira ? " y vence el " + fechaCorta(v.expira) : "") +
+      ". Al terminar te damos tu PIN y tu tarjeta digital.";
+  }
+  function waInv(t, v) { return "https://wa.me/52" + t + "?text=" + encodeURIComponent(mensajeInv(t, v)); }
+
+  function pintarI() {
+    var lista = D.invitaciones || [], ul = $("#lista-i");
+    ul.textContent = "";
+    $("#inv-cuenta").textContent = lista.length ? lista.length + (lista.length === 1 ? " activo" : " activos") : "";
+    lista.forEach(function (v) {
+      var d = diasInv(v.expira), vencido = d !== null && d <= 0;
+      var sub = vencido ? "Venció el " + fechaCorta(v.expira) + ". Crea uno nuevo." :
+        (d === null ? "Sin caducidad" : "Vence el " + fechaCorta(v.expira) + " · " + (d === 1 ? "queda 1 día" : "quedan " + d + " días"));
+      ul.appendChild(el("li", { "class": "chofer inv" }, [
+        el("div", { "class": "avatar", style: "--h:" + tono(v.token), "aria-hidden": "true", text: "🔗" }),
+        el("div", {}, [el("h3", { "class": "inv-tel", text: telBonito(v.telefono) }), el("div", { "class": "sub" + (vencido ? " venc" : ""), text: sub })]),
+        el("span"),
+        el("div", { "class": "acc" }, [
+          el("button", { text: "Copiar enlace", onclick: function () { copiar(enlaceInv(v.token), "Enlace copiado. Pégalo en WhatsApp."); } }),
+          el("a", { "class": "btn-wa", href: waInv(v.telefono, v), target: "_blank", rel: "noopener", text: "Enviar por WhatsApp" }),
+          el("button", { "class": "ghost peligro", text: "Cancelar enlace", onclick: function () { borrarInv(v); } })
+        ])
+      ]));
+    });
+    if (!lista.length) ul.appendChild(el("li", { "class": "vacio" }, [
+      el("p", { text: "No hay enlaces activos. Escribe arriba el celular de un chofer para invitarlo." })
+    ]));
+  }
+
+  function crearInv() {
+    var tels = $("#inv-tels").value.split(/[\n,;]+/).map(function (s) { return s.replace(/\D/g, "").slice(-10); })
+      .filter(function (t, i, a) { return t.length === 10 && a.indexOf(t) === i; });
+    var err = $("#err-inv"), ok = $("#ok-inv");
+    err.hidden = true; ok.hidden = true;
+    if (!tels.length) { err.textContent = "Escribe al menos un celular de 10 dígitos."; err.hidden = false; return; }
+    if (tels.length > 20) { err.textContent = "Máximo 20 celulares por vez."; err.hidden = false; return; }
+    var b = $("#inv-crear"); b.disabled = true;
+    api("invitar", { telefonos: tels, dias: Number($("#inv-dias").value) || 7 }).then(function (r) {
+      var nuevos = r.creadas || [];
+      var tokens = nuevos.map(function (x) { return x.token; });
+      D.invitaciones = nuevos.concat((D.invitaciones || []).filter(function (x) { return tokens.indexOf(x.token) < 0; }));
+      pintarI();
+      $("#inv-tels").value = (r.errores || []).map(function (e) { return e.telefono; }).join("\n");
+      var partes = [], n = (r.creadas || []).length;
+      if (n) partes.push(n === 1 ? "Enlace creado. Cópialo o envíalo por WhatsApp." : n + " enlaces creados. Envía cada uno a su chofer.");
+      (r.errores || []).forEach(function (e) { partes.push(telBonito(e.telefono) + ": " + e.error); });
+      ok.textContent = partes.join(" ");
+      ok.hidden = false;
+    }).catch(function (e) { err.textContent = e.message; err.hidden = false; })
+      .then(function () { b.disabled = false; });
+  }
+
+  function borrarInv(v) {
+    if (!confirm("¿Cancelar el enlace de " + telBonito(v.telefono) + "?\nSi ya lo enviaste, dejará de funcionar.")) return;
+    api("invitar/borrar", { token: v.token }).then(function () {
+      D.invitaciones = (D.invitaciones || []).filter(function (x) { return x.token !== v.token; });
+      pintarI(); toast("Enlace cancelado.");
+    }).catch(function (e) { toast(e.message, true); });
+  }
+
+  $("#inv-crear").onclick = crearInv;
+  $("#invitar-c").onclick = function () { tab("i"); $("#inv-tels").focus(); };
+  $("#actualizar").onclick = function () {
+    this.disabled = true;
+    cargar().then(function () { toast("Datos actualizados."); }).catch(function (e) { toast(e.message, true); })
+      .then(function () { $("#actualizar").disabled = false; });
+  };
+
   $("#login").addEventListener("submit", function (e) {
     e.preventDefault(); clave = $("#clave").value; $("#err-login").hidden = true;
     cargar().catch(function (er) { clave = ""; var p = $("#err-login"); p.textContent = er.message; p.hidden = false; });
   });
   $("#salir").onclick = function () { try { sessionStorage.removeItem("rexi-admin"); } catch (e) {} location.reload(); };
   function tab(id) {
-    ["c", "f", "p"].forEach(function (k) {
+    ["c", "f", "p", "i"].forEach(function (k) {
       $("#sec-" + k).hidden = k !== id;
       $("#tab-" + k).setAttribute("aria-selected", String(k === id));
     });
   }
-  $("#tab-c").onclick = function () { tab("c"); }; $("#tab-f").onclick = function () { tab("f"); }; $("#tab-p").onclick = function () { tab("p"); };
+  $("#tab-c").onclick = function () { tab("c"); }; $("#tab-f").onclick = function () { tab("f"); }; $("#tab-p").onclick = function () { tab("p"); }; $("#tab-i").onclick = function () { tab("i"); };
   $("#buscar").addEventListener("input", function (e) { q = e.target.value; pintarC(); });
   document.addEventListener("click", function (e) { [].forEach.call(document.querySelectorAll("details.mas[open]"), function (d) { if (!d.contains(e.target)) d.open = false; }); });
   if (clave) cargar().catch(function () { clave = ""; });

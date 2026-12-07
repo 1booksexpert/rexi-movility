@@ -25,8 +25,12 @@ import catalogo from '../../data/catalogo-servicios.json';
             <button role="tab" id="tab-c" aria-selected="true">Choferes</button>
             <button role="tab" id="tab-f" aria-selected="false">Flotas</button>
             <button role="tab" id="tab-p" aria-selected="false">Paquetes</button>
+            <button role="tab" id="tab-i" aria-selected="false">Invitaciones</button>
           </div>
-          <button id="salir" class="ghost">Salir</button>
+          <div class="fila-bar">
+            <button id="actualizar" class="ghost" title="Volver a leer choferes e invitaciones">↻ Actualizar</button>
+            <button id="salir" class="ghost">Salir</button>
+          </div>
         </div>
 
         <section id="sec-c" aria-labelledby="tab-c">
@@ -34,6 +38,7 @@ import catalogo from '../../data/catalogo-servicios.json';
           <div class="herr">
             <input id="buscar" type="search" placeholder="Buscar por nombre, teléfono o placa" aria-label="Buscar chofer" />
             <button id="nuevo-c" class="btn-main">Nuevo chofer</button>
+            <button id="invitar-c" class="ghost">Invitar por WhatsApp</button>
           </div>
           <ul id="lista-c" class="lista"></ul>
         </section>
@@ -47,6 +52,23 @@ import catalogo from '../../data/catalogo-servicios.json';
           <div class="herr"><p class="ayuda">Precios de los paquetes. Se publican solos en el sitio /planes/ en 1 o 2 minutos.</p><button id="editar-of" class="ghost">Editar oferta</button></div>
           <p id="oferta-p" class="ayuda"></p>
           <ul id="lista-p" class="lista"></ul>
+        </section>
+
+        <section id="sec-i" hidden aria-labelledby="tab-i">
+          <div class="inv-caja">
+            <p class="ayuda">Escribe el celular de cada chofer que quieres invitar. Recibe un enlace personal que sirve <b>una sola vez</b>: se registra solo, elige sus servicios y al final obtiene su PIN y su tarjeta.</p>
+            <label for="inv-tels">Celulares (uno por línea o separados por coma)
+              <textarea id="inv-tels" rows="3" inputmode="tel" placeholder="899 123 4567&#10;899 765 4321"></textarea>
+            </label>
+            <div class="herr">
+              <label class="corto" for="inv-dias">Vigencia en días<input id="inv-dias" type="number" min="1" max="30" value="7" /></label>
+              <button id="inv-crear" class="btn-main">Crear enlaces</button>
+            </div>
+            <p id="err-inv" class="err" role="alert" hidden></p>
+            <p id="ok-inv" class="ok" role="status" hidden></p>
+          </div>
+          <div class="herr-tit"><h2>Enlaces activos</h2><span id="inv-cuenta" class="chip"></span></div>
+          <ul id="lista-i" class="lista"></ul>
         </section>
       </div>
     </div>
@@ -195,13 +217,13 @@ import catalogo from '../../data/catalogo-servicios.json';
   .adm .lema, .adm .ayuda { color: var(--suave); }
   .adm .volver { color: var(--tinta); font-weight: 600; min-height: 44px; display: inline-flex; align-items: center; text-decoration: underline; text-underline-offset: 3px; }
   .adm button, .adm .btn-wa { min-height: 44px; padding: .5rem 1.1rem; border-radius: .7rem; font: inherit; font-weight: 700; cursor: pointer; border: 1.5px solid var(--tinta); background: #fff; color: var(--tinta); display: inline-flex; align-items: center; justify-content: center; gap: .4rem; text-decoration: none; }
-  .adm button:focus-visible, .adm input:focus-visible, .adm select:focus-visible, .adm summary:focus-visible, .adm .btn-wa:focus-visible { outline: 3px solid #1d4ed8; outline-offset: 2px; }
+  .adm button:focus-visible, .adm input:focus-visible, .adm select:focus-visible, .adm textarea:focus-visible, .adm summary:focus-visible, .adm .btn-wa:focus-visible { outline: 3px solid #1d4ed8; outline-offset: 2px; }
   .adm .btn-main { background: var(--taxi); border-color: var(--tinta); box-shadow: 0 2px 0 var(--tinta); }
   .adm .btn-main:active { transform: translateY(2px); box-shadow: none; }
   .adm .btn-wa { background: #128c4a; border-color: #0b6b37; color: #fff; }
   .adm .ghost { border-color: var(--linea); background: transparent; }
   .adm button[disabled] { opacity: .6; cursor: progress; }
-  .adm input, .adm select { min-height: 44px; padding: .5rem .75rem; border-radius: .65rem; border: 1.5px solid #b6c0cf; background: #fff; color: var(--tinta); font: inherit; width: 100%; max-width: 100%; }
+  .adm input, .adm select, .adm textarea { min-height: 44px; padding: .5rem .75rem; border-radius: .65rem; border: 1.5px solid #b6c0cf; background: #fff; color: var(--tinta); font: inherit; width: 100%; max-width: 100%; }
   .adm input[readonly] { background: #eef1f6; color: var(--suave); }
   .adm label { display: grid; gap: .3rem; font-weight: 600; font-size: .92rem; }
   .adm .err { color: var(--mal); font-weight: 600; }
@@ -292,6 +314,19 @@ import catalogo from '../../data/catalogo-servicios.json';
   .adm .cat-item.ya { opacity: .55; }
   .adm details.lug { margin-left: .5rem; }
   .adm details.lug summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; font-weight: 600; color: var(--suave); }
+
+  .adm .fila-bar { display: flex; gap: .5rem; flex-wrap: wrap; }
+  .adm .ok { color: var(--ok); font-weight: 600; }
+  .adm textarea { min-height: 5.5rem; resize: vertical; line-height: 1.4; }
+  .adm .inv-caja { background: #fff; border: 1px solid var(--linea); border-radius: 1rem; padding: 1rem; display: grid; gap: .8rem; margin-top: .6rem; }
+  .adm .inv-caja > .ayuda { margin: 0; }
+  .adm .herr .corto { flex: 0 1 9rem; }
+  .adm .herr label.corto input { flex: none; width: 100%; }
+  .adm .herr-tit { display: flex; align-items: center; gap: .6rem; margin-top: 1.2rem; flex-wrap: wrap; }
+  .adm .herr-tit h2 { font-size: 1.12rem; font-weight: 800; }
+  .adm li.inv .btn-wa, .adm li.inv button { min-height: 34px; padding: .1rem .7rem; font-size: .86rem; }
+  .adm li.inv .sub.venc { color: var(--mal); font-weight: 700; }
+  .adm .inv-tel { font-variant-numeric: tabular-nums; }
   @media (max-width: 30rem) { .adm .chofer { grid-template-columns: auto 1fr; } .adm .chofer > .sw { grid-column: 1 / -1; grid-row: auto; justify-self: start; } .adm .tags, .adm .acc { grid-column: 1 / -1; } }
   @media (prefers-reduced-motion: reduce) { .adm * { transition: none !important; } }
 </style>

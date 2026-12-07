@@ -249,6 +249,44 @@ export async function registro(req, env, { json }) {
   }
 }
 
+// ---- Invitaciones de un solo uso (las crea el administrador desde /admin/).
+// Cada enlace vive en KV como inv:<token> con el teléfono y una caducidad.
+const TEL_RE = /^\d{10}$/;
+const token32 = () => {
+  const b = new Uint8Array(16);
+  crypto.getRandomValues(b);
+  return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+};
+
+function telefonosDe(v) {
+  const arr = Array.isArray(v) ? v : String(v ?? "").split(/[\n,;]+/);
+  const out = [];
+  for (const x of arr) {
+    const t = String(x ?? "").replace(/\D/g, "").slice(-10);
+    if (TEL_RE.test(t) && !out.includes(t)) out.push(t);
+    if (out.length >= 20) break;
+  }
+  return out;
+}
+
+async function listarInvitaciones(env) {
+  const { keys } = await env.PINS.list({ prefix: "inv:", limit: 100 });
+  const out = keys.map((k) => {
+    const m = k.metadata || {};
+    return { token: k.name.slice(4), telefono: m.telefono || "", creado: m.creado || "", expira: m.expira || "" };
+  });
+  // Enlaces creados sin metadatos (versiones anteriores): se leen para mostrar el teléfono.
+  const faltan = out.filter((x) => !x.telefono).slice(0, 10);
+  await Promise.all(faltan.map(async (x) => {
+    try {
+      const raw = await env.PINS.get(`inv:${x.token}`);
+      const i = raw ? JSON.parse(raw) : null;
+      if (i) { x.telefono = i.telefono || ""; x.creado = i.creado || ""; x.expira = i.expira || ""; }
+    } catch {}
+  }));
+  return out.filter((x) => x.telefono).sort((a, b) => String(b.creado).localeCompare(String(a.creado)));
+}
+
 export async function admin(req, env, { json, igual }) {
   const url = new URL(req.url);
   const ruta = url.pathname.replace(/^\/api\/admin\/?/, "");
@@ -265,13 +303,41 @@ export async function admin(req, env, { json, igual }) {
 
     if (ruta === "datos" && req.method === "GET") {
       const g = gh(env);
-      const [c, f, p, k] = await Promise.all([g.leer("src/data/choferes.json"), g.leer("src/data/flotas.json"), g.leer(PL_JSON), env.PINS.list({ prefix: "pin:" })]);
-      return json({ choferes: c.datos, flotas: f.datos, planes: p.datos, conPin: k.keys.map((x) => x.name.slice(4)) });
+      const [c, f, p, k, inv] = await Promise.all([g.leer("src/data/choferes.json"), g.leer("src/data/flotas.json"), g.leer(PL_JSON), env.PINS.list({ prefix: "pin:" }), listarInvitaciones(env)]);
+      return json({ choferes: c.datos, flotas: f.datos, planes: p.datos, conPin: k.keys.map((x) => x.name.slice(4)), invitaciones: inv });
     }
     if (req.method !== "POST") throw new Err("Método no permitido.", 405);
     const raw = await req.text();
     if (raw.length > 20000) throw new Err("Datos demasiado grandes.", 413);
     const b = JSON.parse(raw || "{}");
+
+    if (ruta === "invitar") {
+      const tels = telefonosDe(b.telefonos ?? b.telefono);
+      if (!tels.length) throw new Err("Escribe al menos un celular de 10 dígitos.", 400);
+      const dias = Math.max(1, Math.min(30, Math.floor(Number(b.dias)) || 7));
+      const actuales = (await gh(env).leer("src/data/choferes.json")).datos;
+      const ya = new Set(actuales.map((c) => tel10(c.telefono)));
+      const creado = new Date().toISOString();
+      const expira = new Date(Date.now() + dias * 86400000).toISOString();
+      const creadas = [], errores = [];
+      for (const t of tels) {
+        if (ya.has(t)) { errores.push({ telefono: t, error: "Ya está registrado como chofer." }); continue; }
+        const token = token32();
+        await env.PINS.put(`inv:${token}`, JSON.stringify({ telefono: t, creado, expira }), {
+          expirationTtl: dias * 86400,
+          metadata: { telefono: t, creado, expira },
+        });
+        creadas.push({ token, telefono: t, creado, expira });
+      }
+      return json({ creadas, errores });
+    }
+    if (ruta === "invitar/borrar") {
+      const token = String(b.token || "");
+      if (!/^[a-f0-9]{32}$/.test(token)) throw new Err("Enlace inválido.", 400);
+      await env.PINS.delete(`inv:${token}`);
+      return json({ ok: true });
+    }
+
     const id = limpio(b.id ?? b.chofer?.id, 40).toLowerCase();
     const F = "src/data/flotas.json", C = "src/data/choferes.json";
     const flotasActuales = async () => (await gh(env).leer(F)).datos;

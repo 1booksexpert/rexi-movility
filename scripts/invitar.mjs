@@ -27,8 +27,10 @@ if (tel.length !== 10) {
 
 const dias = Math.max(1, Math.min(30, Number(opt('dias') || 7)));
 const token = randomBytes(16).toString('hex');
+const creado = new Date().toISOString();
 const expira = new Date(Date.now() + dias * 86400000).toISOString();
-const valor = JSON.stringify({ telefono: tel, creado: new Date().toISOString(), expira });
+const valor = JSON.stringify({ telefono: tel, creado, expira });
+const meta = JSON.stringify({ telefono: tel, creado, expira });
 const url = 'https://rexi-movility.pages.dev/registro/?t=' + token;
 const clave = 'inv:' + token;
 const tmp = join(tmpdir(), 'rexi-inv-' + token + '.json');
@@ -39,9 +41,10 @@ console.log('\nVinculo de un solo uso para ' + tel + '\n');
 console.log('  ' + url + '\n');
 console.log('  Expira: ' + expira.slice(0, 10) + '  (al registrarse deja de funcionar)\n');
 
-const argv = ['kv', 'key', 'put', clave, '--path', tmp, '--binding', 'PINS', '--remote'];
+const argv = ['kv', 'key', 'put', clave, '--path', tmp, '--binding', 'PINS', '--remote',
+  '--metadata', meta, '--expiration', String(Math.floor(Date.now() / 1000) + dias * 86400)];
 const wrangler = join(API, 'node_modules', 'wrangler', 'bin', 'wrangler.js');
-const aMano = 'cd api && npx wrangler ' + argv.map((x) => (x.includes(' ') ? '"' + x + '"' : x)).join(' ');
+const aMano = 'cd api && npx wrangler kv key put ' + clave + ' --path <archivo.json> --binding PINS --remote';
 
 if (!aplicar) {
   console.log('Para activarlo, ejecuta:\n\n  ' + aMano + '\n');

@@ -166,12 +166,16 @@ Tras 5 contraseñas incorrectas el editor se bloquea 15 minutos.
 
 Para dar de alta a un chofer sin capturar sus datos a mano, genera un vínculo personal y mándalo por WhatsApp. El chofer abre `/registro/`, confirma su teléfono, completa su tarjeta y recibe su PIN una sola vez.
 
+Desde el panel: `/admin/` > **Invitaciones**, escribe uno o varios celulares (uno por línea o separados por coma), elige la vigencia y pulsa **Crear enlaces**. Cada enlace se copia o se envía por WhatsApp con un botón. Los enlaces activos se pueden cancelar ahí mismo.
+
+Desde la terminal:
+
 ```bash
 node scripts/invitar.mjs 5537479831 --aplicar
 ```
 
 - Sin `--aplicar` solo imprime el enlace y el comando de wrangler; con `--aplicar` guarda la invitación en KV.
-- La invitación vive en KV como `inv:<token>` con teléfono, fecha y caducidad (7 días por defecto, `--dias 1..30`).
+- La invitación vive en KV como `inv:<token>` con teléfono, fecha y caducidad (7 días por defecto, `--dias 1..30`). Al caducar, Cloudflare la borra sola.
 - El teléfono del formulario debe coincidir con el de la invitación.
 - Al registrarse se borra la llave: el vínculo **no se puede usar dos veces**. Si el alta falla (por ejemplo, un teléfono repetido), el vínculo sigue vivo para reintentar.
 - El alta es un commit en `src/data/choferes.json`, igual que desde `/admin/`.
