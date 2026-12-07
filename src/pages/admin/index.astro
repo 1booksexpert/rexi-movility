@@ -60,10 +60,17 @@ import catalogo from '../../data/catalogo-servicios.json';
             <label for="inv-tels">Celulares (uno por línea o separados por coma)
               <textarea id="inv-tels" rows="3" inputmode="tel" placeholder="899 123 4567&#10;899 765 4321"></textarea>
             </label>
-            <div class="herr">
-              <label class="corto" for="inv-dias">Vigencia en días<input id="inv-dias" type="number" min="1" max="30" value="7" /></label>
-              <button id="inv-crear" class="btn-main">Crear enlaces</button>
+            <div class="inv-fila">
+              <label for="inv-plan">Plan que se le asigna
+                <select id="inv-plan">
+                  <option value="pro" selected>Chofer Pro</option>
+                  <option value="tarjeta">Tarjeta</option>
+                  <option value="flota">Flota</option>
+                </select>
+              </label>
+              <label for="inv-dias">Vigencia en días<input id="inv-dias" type="number" min="1" max="30" value="7" /></label>
             </div>
+            <div class="herr"><button id="inv-crear" class="btn-main">Crear enlaces</button></div>
             <p id="err-inv" class="err" role="alert" hidden></p>
             <p id="ok-inv" class="ok" role="status" hidden></p>
           </div>
@@ -322,6 +329,8 @@ import catalogo from '../../data/catalogo-servicios.json';
   .adm .inv-caja > .ayuda { margin: 0; }
   .adm .herr .corto { flex: 0 1 9rem; }
   .adm .herr label.corto input { flex: none; width: 100%; }
+  .adm .inv-fila { display: grid; grid-template-columns: 1.4fr 1fr; gap: .8rem; }
+  @media (max-width: 26rem) { .adm .inv-fila { grid-template-columns: 1fr; } }
   .adm .herr-tit { display: flex; align-items: center; gap: .6rem; margin-top: 1.2rem; flex-wrap: wrap; }
   .adm .herr-tit h2 { font-size: 1.12rem; font-weight: 800; }
   .adm li.inv .btn-wa, .adm li.inv button { min-height: 34px; padding: .1rem .7rem; font-size: .86rem; }

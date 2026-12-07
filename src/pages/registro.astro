@@ -32,6 +32,7 @@ import Layout from '../layouts/Layout.astro';
             <option value="flota">Flota</option>
           </select>
         </label>
+        <p class="ayuda" id="plan-nota" hidden>Plan asignado por REXI. Si necesitas otro, pídelo por WhatsApp.</p>
 
         <fieldset>
           <legend>Servicios que ofreces</legend>
@@ -117,6 +118,12 @@ import Layout from '../layouts/Layout.astro';
         $('#cargando').hidden = true;
         $('#tel').textContent = x.j.telefono;
         $('#form').elements.telefono.value = x.j.telefono;
+        if (x.j.plan) {
+          var ps = $('#form').elements.plan;
+          ps.value = x.j.plan;
+          ps.disabled = true;
+          $('#plan-nota').hidden = false;
+        }
         $('#form').hidden = false;
       })
       .catch(function () { malo('No hay conexión. Intenta de nuevo.'); });

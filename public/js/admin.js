@@ -392,10 +392,12 @@
     var lista = D.invitaciones || [], ul = $("#lista-i");
     ul.textContent = "";
     $("#inv-cuenta").textContent = lista.length ? lista.length + (lista.length === 1 ? " activo" : " activos") : "";
+    $("#inv-cuenta").hidden = !lista.length;
     lista.forEach(function (v) {
       var d = diasInv(v.expira), vencido = d !== null && d <= 0;
-      var sub = vencido ? "Venció el " + fechaCorta(v.expira) + ". Crea uno nuevo." :
-        (d === null ? "Sin caducidad" : "Vence el " + fechaCorta(v.expira) + " · " + (d === 1 ? "queda 1 día" : "quedan " + d + " días"));
+      var plan = v.plan ? (PLAN[v.plan] || v.plan) : "sin plan";
+      var sub = plan + " · " + (vencido ? "venció el " + fechaCorta(v.expira) + ". Crea uno nuevo." :
+        (d === null ? "sin caducidad" : "vence el " + fechaCorta(v.expira) + " · " + (d === 1 ? "queda 1 día" : "quedan " + d + " días")));
       ul.appendChild(el("li", { "class": "chofer inv" }, [
         el("div", { "class": "avatar", style: "--h:" + tono(v.token), "aria-hidden": "true", text: "🔗" }),
         el("div", {}, [el("h3", { "class": "inv-tel", text: telBonito(v.telefono) }), el("div", { "class": "sub" + (vencido ? " venc" : ""), text: sub })]),
@@ -420,7 +422,7 @@
     if (!tels.length) { err.textContent = "Escribe al menos un celular de 10 dígitos."; err.hidden = false; return; }
     if (tels.length > 20) { err.textContent = "Máximo 20 celulares por vez."; err.hidden = false; return; }
     var b = $("#inv-crear"); b.disabled = true;
-    api("invitar", { telefonos: tels, dias: Number($("#inv-dias").value) || 7 }).then(function (r) {
+    api("invitar", { telefonos: tels, dias: Number($("#inv-dias").value) || 7, plan: $("#inv-plan").value }).then(function (r) {
       var nuevos = r.creadas || [];
       var tokens = nuevos.map(function (x) { return x.token; });
       D.invitaciones = nuevos.concat((D.invitaciones || []).filter(function (x) { return tokens.indexOf(x.token) < 0; }));

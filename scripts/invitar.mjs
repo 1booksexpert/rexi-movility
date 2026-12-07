@@ -21,16 +21,17 @@ const tel = String(args[0] || '').replace(/\D/g, '').slice(-10);
 const aplicar = args.includes('--aplicar');
 
 if (tel.length !== 10) {
-  console.error('Uso: node scripts/invitar.mjs 5537479831 [--dias 7] [--aplicar]');
+  console.error('Uso: node scripts/invitar.mjs 5537479831 [--dias 7] [--plan pro|tarjeta|flota] [--aplicar]');
   process.exit(1);
 }
 
 const dias = Math.max(1, Math.min(30, Number(opt('dias') || 7)));
+const plan = ['tarjeta', 'pro', 'flota'].includes(opt('plan')) ? opt('plan') : 'pro';
 const token = randomBytes(16).toString('hex');
 const creado = new Date().toISOString();
 const expira = new Date(Date.now() + dias * 86400000).toISOString();
-const valor = JSON.stringify({ telefono: tel, creado, expira });
-const meta = JSON.stringify({ telefono: tel, creado, expira });
+const valor = JSON.stringify({ telefono: tel, creado, expira, plan });
+const meta = JSON.stringify({ telefono: tel, creado, expira, plan });
 const url = 'https://rexi-movility.pages.dev/registro/?t=' + token;
 const clave = 'inv:' + token;
 const tmp = join(tmpdir(), 'rexi-inv-' + token + '.json');

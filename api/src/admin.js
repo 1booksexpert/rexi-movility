@@ -208,7 +208,7 @@ export async function registro(req, env, { json }) {
   const t = url.searchParams.get("t") || "";
   try {
     const inv = await leerInvitacion(env, t);
-    if (req.method === "GET") return json({ ok: true, telefono: inv.telefono });
+    if (req.method === "GET") return json({ ok: true, telefono: inv.telefono, plan: inv.plan || "" });
     if (req.method !== "POST") throw new Err("Metodo no permitido.", 405);
     const raw = await req.text();
     if (raw.length > 12000) throw new Err("Datos demasiado grandes.", 413);
@@ -227,7 +227,7 @@ export async function registro(req, env, { json }) {
       zona: limpio(b.zona, 60),
       placa: limpio(b.placa, 20),
       unidad: limpio(b.unidad, 40),
-      plan: ["tarjeta", "pro", "flota"].includes(b.plan) ? b.plan : "pro",
+      plan: inv.plan || (["tarjeta", "pro", "flota"].includes(b.plan) ? b.plan : "pro"),
       pago: b.pago === "anual" ? "anual" : "mensual",
       servicios: Array.isArray(b.servicios) ? b.servicios : [],
       id,
@@ -273,7 +273,7 @@ async function listarInvitaciones(env) {
   const { keys } = await env.PINS.list({ prefix: "inv:", limit: 100 });
   const out = keys.map((k) => {
     const m = k.metadata || {};
-    return { token: k.name.slice(4), telefono: m.telefono || "", creado: m.creado || "", expira: m.expira || "" };
+    return { token: k.name.slice(4), telefono: m.telefono || "", creado: m.creado || "", expira: m.expira || "", plan: m.plan || "" };
   });
   // Enlaces creados sin metadatos (versiones anteriores): se leen para mostrar el teléfono.
   const faltan = out.filter((x) => !x.telefono).slice(0, 10);
@@ -281,7 +281,7 @@ async function listarInvitaciones(env) {
     try {
       const raw = await env.PINS.get(`inv:${x.token}`);
       const i = raw ? JSON.parse(raw) : null;
-      if (i) { x.telefono = i.telefono || ""; x.creado = i.creado || ""; x.expira = i.expira || ""; }
+      if (i) { x.telefono = i.telefono || ""; x.creado = i.creado || ""; x.expira = i.expira || ""; x.plan = i.plan || ""; }
     } catch {}
   }));
   return out.filter((x) => x.telefono).sort((a, b) => String(b.creado).localeCompare(String(a.creado)));
@@ -315,6 +315,7 @@ export async function admin(req, env, { json, igual }) {
       const tels = telefonosDe(b.telefonos ?? b.telefono);
       if (!tels.length) throw new Err("Escribe al menos un celular de 10 dígitos.", 400);
       const dias = Math.max(1, Math.min(30, Math.floor(Number(b.dias)) || 7));
+      const plan = ["tarjeta", "pro", "flota"].includes(b.plan) ? b.plan : "pro";
       const actuales = (await gh(env).leer("src/data/choferes.json")).datos;
       const ya = new Set(actuales.map((c) => tel10(c.telefono)));
       const creado = new Date().toISOString();
@@ -323,11 +324,11 @@ export async function admin(req, env, { json, igual }) {
       for (const t of tels) {
         if (ya.has(t)) { errores.push({ telefono: t, error: "Ya está registrado como chofer." }); continue; }
         const token = token32();
-        await env.PINS.put(`inv:${token}`, JSON.stringify({ telefono: t, creado, expira }), {
+        await env.PINS.put(`inv:${token}`, JSON.stringify({ telefono: t, creado, expira, plan }), {
           expirationTtl: dias * 86400,
-          metadata: { telefono: t, creado, expira },
+          metadata: { telefono: t, creado, expira, plan },
         });
-        creadas.push({ token, telefono: t, creado, expira });
+        creadas.push({ token, telefono: t, creado, expira, plan });
       }
       return json({ creadas, errores });
     }
