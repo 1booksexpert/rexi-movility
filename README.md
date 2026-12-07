@@ -161,3 +161,17 @@ Configuración única (en `api/`):
 3. `npx wrangler deploy` y abre `https://rexi-movility.pages.dev/admin/`.
 
 Tras 5 contraseñas incorrectas el editor se bloquea 15 minutos.
+
+## Registro de choferes con vínculo de un solo uso (`/registro/`)
+
+Para dar de alta a un chofer sin capturar sus datos a mano, genera un vínculo personal y mándalo por WhatsApp. El chofer abre `/registro/`, confirma su teléfono, completa su tarjeta y recibe su PIN una sola vez.
+
+```bash
+node scripts/invitar.mjs 5537479831 --aplicar
+```
+
+- Sin `--aplicar` solo imprime el enlace y el comando de wrangler; con `--aplicar` guarda la invitación en KV.
+- La invitación vive en KV como `inv:<token>` con teléfono, fecha y caducidad (7 días por defecto, `--dias 1..30`).
+- El teléfono del formulario debe coincidir con el de la invitación.
+- Al registrarse se borra la llave: el vínculo **no se puede usar dos veces**. Si el alta falla (por ejemplo, un teléfono repetido), el vínculo sigue vivo para reintentar.
+- El alta es un commit en `src/data/choferes.json`, igual que desde `/admin/`.

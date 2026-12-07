@@ -1,0 +1,166 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+<Layout titulo="Registro de chofer" noindex tema="#0f172a">
+  <div class="reg">
+    <div class="wrap">
+      <a class="volver" href="/">&larr; Volver al inicio</a>
+      <h1>Registro de chofer</h1>
+
+      <p id="cargando">Validando tu vínculo&hellip;</p>
+
+      <div id="malo" hidden>
+        <p class="error" id="malo-txt"></p>
+        <p class="ayuda">Pide a REXI un vínculo nuevo por WhatsApp.</p>
+      </div>
+
+      <form id="form" hidden>
+        <p class="intro">Vínculo personal para <b id="tel"></b>. Solo se puede usar <b>una vez</b>.</p>
+
+        <label>Nombre completo<input name="nombre" required maxlength="60" autocomplete="name" /></label>
+        <label>Teléfono<input name="telefono" readonly /></label>
+        <label>Ciudad donde trabajas<input name="zona" maxlength="60" placeholder="Reynosa, Tamaulipas" /></label>
+        <div class="fila">
+          <label>Placa<input name="placa" maxlength="20" placeholder="ABC-1234" /></label>
+          <label>Unidad<input name="unidad" maxlength="40" placeholder="Nissan Versa blanco" /></label>
+        </div>
+        <label>Título de tu tarjeta<input name="titulo" maxlength="60" value="Movilidad Ejecutiva" /></label>
+        <label>Plan
+          <select name="plan">
+            <option value="pro">Chofer Pro</option>
+            <option value="tarjeta">Tarjeta</option>
+            <option value="flota">Flota</option>
+          </select>
+        </label>
+
+        <fieldset>
+          <legend>Servicios que ofreces</legend>
+          <label class="chk"><input type="checkbox" data-serv value="local" checked /> Traslados locales</label>
+          <label class="chk"><input type="checkbox" data-serv value="aeropuerto" checked /> Aeropuerto</label>
+          <label class="chk"><input type="checkbox" data-serv value="medico" /> Turismo médico y hospitales</label>
+          <label class="chk"><input type="checkbox" data-serv value="paqueteria" /> Paquetería urgente</label>
+          <label class="chk"><input type="checkbox" data-serv value="cfdi" /> Facturación CFDI</label>
+        </fieldset>
+
+        <label class="chk"><input type="checkbox" name="acepta" required /> Acepto que REXI publique mi tarjeta con mi nombre, teléfono y servicios.</label>
+
+        <button class="btn" type="submit">Crear mi registro</button>
+        <p class="error" id="err" hidden></p>
+      </form>
+
+      <div id="listo" hidden>
+        <h2>¡Listo!</h2>
+        <p>Guarda tu PIN de acceso. <b>No se vuelve a mostrar.</b></p>
+        <p class="pin" id="pin"></p>
+        <div class="acciones">
+          <a id="panel" class="btn" href="#">Entrar a mi panel</a>
+          <a id="tarjeta" class="btn sec" href="#">Ver mi tarjeta</a>
+        </div>
+        <p class="ayuda">Este vínculo ya no funciona. Si pierdes el PIN, pide uno nuevo a REXI.</p>
+      </div>
+    </div>
+  </div>
+</Layout>
+
+<style is:global>
+  .reg { min-height: 100vh; background: #0f172a; color: #fff; }
+  .reg .wrap { width: min(34rem, 100% - 1.75rem); margin: 0 auto; padding: 1.5rem 0 2.5rem; display: grid; gap: 1rem; }
+  .reg h1 { font-size: 1.8rem; font-weight: 800; }
+  .reg h2 { font-size: 1.5rem; font-weight: 800; color: #ffc72c; }
+  .reg p { color: #cbd5e1; }
+  .reg .volver { color: #ffc72c; font-weight: 600; min-height: 44px; display: inline-block; padding: .6rem 0; }
+  .reg form { display: grid; gap: .85rem; }
+  .reg .fila { display: grid; gap: .85rem; grid-template-columns: 1fr 1fr; }
+  .reg label { display: grid; gap: .3rem; font-weight: 600; font-size: .92rem; color: #e2e8f0; }
+  .reg input, .reg select { min-height: 48px; border-radius: .6rem; border: 1px solid #334155; background: #1e293b; color: #fff; padding: 0 .8rem; font-size: 1rem; }
+  .reg input[readonly] { opacity: .7; }
+  .reg fieldset { border: 1px solid #334155; border-radius: .7rem; padding: .8rem; display: grid; gap: .5rem; }
+  .reg legend { padding: 0 .4rem; font-weight: 700; color: #ffc72c; }
+  .reg .chk { display: flex; align-items: center; gap: .6rem; font-weight: 500; }
+  .reg .chk input { min-height: 0; width: 1.15rem; height: 1.15rem; }
+  .reg .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; border-radius: .7rem; border: 0; background: #ffc72c; color: #0f172a; font-weight: 800; font-size: 1rem; padding: 0 1rem; cursor: pointer; text-decoration: none; }
+  .reg .btn.sec { background: #1e293b; color: #fff; border: 1px solid #334155; }
+  .reg .btn[disabled] { opacity: .6; cursor: wait; }
+  .reg .pin { font-size: 2.2rem; font-weight: 900; letter-spacing: .35rem; color: #ffc72c; text-align: center; padding: .6rem; border: 1px dashed #475569; border-radius: .7rem; }
+  .reg .acciones { display: grid; gap: .6rem; }
+  .reg .error { color: #fca5a5; font-weight: 600; }
+  .reg .ayuda { color: #94a3b8; font-size: .9rem; }
+  .reg .intro { background: #1e293b; border: 1px solid #334155; border-radius: .7rem; padding: .7rem .9rem; }
+  @media (max-width: 420px) { .reg .fila { grid-template-columns: 1fr; } }
+</style>
+
+<script is:inline>
+  (function () {
+    var $ = function (s) { return document.querySelector(s); };
+    var t = new URLSearchParams(location.search).get('t') || '';
+    var SERV = {
+      local: { nombre: 'Traslados locales', icono: '🚕', descripcion: 'Traslados dentro de la ciudad.', mensaje: 'Hola, necesito un traslado local.' },
+      aeropuerto: { nombre: 'Aeropuerto', icono: '✈️', descripcion: 'Salida programada al aeropuerto.', mensaje: 'Hola, quiero cotizar un traslado al aeropuerto.' },
+      medico: { nombre: 'Turismo médico y hospitales', icono: '🏥', descripcion: 'Traslado puntual a clínicas y hospitales.', mensaje: 'Hola, necesito un traslado para una consulta médica.' },
+      paqueteria: { nombre: 'Paquetería urgente', icono: '📦', descripcion: 'Sobres y paquetes pequeños el mismo día.', mensaje: 'Hola, necesito enviar un sobre o paquete urgente.' },
+      cfdi: { nombre: 'Facturación CFDI', icono: '🧾', descripcion: 'Servicio con factura para empresas.', mensaje: 'Hola, necesito el servicio con factura (CFDI).' }
+    };
+
+    function malo(msg) {
+      $('#cargando').hidden = true;
+      $('#form').hidden = true;
+      $('#malo').hidden = false;
+      $('#malo-txt').textContent = msg;
+    }
+
+    if (!t) { malo('Falta el código del vínculo.'); return; }
+
+    fetch('/api/registro?t=' + encodeURIComponent(t))
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j || {} }; }); })
+      .then(function (x) {
+        if (!x.ok) return malo(x.j.error || 'Vínculo inválido.');
+        $('#cargando').hidden = true;
+        $('#tel').textContent = x.j.telefono;
+        $('#form').elements.telefono.value = x.j.telefono;
+        $('#form').hidden = false;
+      })
+      .catch(function () { malo('No hay conexión. Intenta de nuevo.'); });
+
+    $('#form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var f = e.target;
+      var b = f.querySelector('button[type=submit]');
+      var servicios = [];
+      [].forEach.call(f.querySelectorAll('input[data-serv]:checked'), function (i) {
+        if (SERV[i.value]) servicios.push(SERV[i.value]);
+      });
+      b.disabled = true;
+      $('#err').hidden = true;
+      fetch('/api/registro?t=' + encodeURIComponent(t), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          t: t,
+          nombre: f.nombre.value,
+          telefono: f.telefono.value,
+          zona: f.zona.value,
+          placa: f.placa.value,
+          unidad: f.unidad.value,
+          titulo: f.titulo.value,
+          plan: f.plan.value,
+          servicios: servicios
+        })
+      })
+        .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j || {} }; }); })
+        .then(function (x) {
+          if (!x.ok) throw new Error(x.j.error || 'No se pudo crear el registro.');
+          f.hidden = true;
+          $('#listo').hidden = false;
+          $('#pin').textContent = x.j.pin;
+          $('#panel').href = x.j.panel;
+          $('#tarjeta').href = x.j.tarjeta;
+        })
+        .catch(function (er) {
+          var p = $('#err');
+          p.textContent = er.message;
+          p.hidden = false;
+        })
+        .then(function () { b.disabled = false; });
+    });
+  })();
+</script>

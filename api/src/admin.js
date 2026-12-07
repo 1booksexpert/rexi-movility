@@ -177,6 +177,78 @@ function validarPlanes(nuevo) {
   });
 }
 
+// ---- Registro por vinculo de un solo uso.
+// La invitacion vive en KV: inv:<token> = { telefono, creado, expira }.
+// Al guardar el chofer se borra la llave: el vinculo ya no sirve.
+const slug = (s) =>
+  String(s || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40);
+
+async function leerInvitacion(env, t) {
+  if (!/^[a-f0-9]{32}$/.test(String(t || ""))) throw new Err("Vinculo invalido.", 404);
+  const raw = await env.PINS.get(`inv:${t}`);
+  if (!raw) throw new Err("Este vinculo ya se uso o no existe.", 404);
+  let inv = null;
+  try { inv = JSON.parse(raw); } catch {}
+  if (!inv || !inv.telefono) throw new Err("Vinculo invalido.", 404);
+  if (inv.expira && Date.parse(inv.expira) < Date.now()) {
+    await env.PINS.delete(`inv:${t}`);
+    throw new Err("Este vinculo expiro. Pide uno nuevo.", 410);
+  }
+  return inv;
+}
+
+export async function registro(req, env, { json }) {
+  const url = new URL(req.url);
+  const t = url.searchParams.get("t") || "";
+  try {
+    const inv = await leerInvitacion(env, t);
+    if (req.method === "GET") return json({ ok: true, telefono: inv.telefono });
+    if (req.method !== "POST") throw new Err("Metodo no permitido.", 405);
+    const raw = await req.text();
+    if (raw.length > 12000) throw new Err("Datos demasiado grandes.", 413);
+    let b = {};
+    try { b = JSON.parse(raw || "{}"); } catch {}
+    const tel = tel10(b.telefono);
+    if (tel !== tel10(inv.telefono)) throw new Err("El telefono no coincide con la invitacion.", 400);
+    const nombre = limpio(b.nombre, 60);
+    if (!nombre) throw new Err("Falta el nombre.", 400);
+    const id = slug(b.id || nombre);
+    if (!ID_RE.test(id)) throw new Err("Escribe tu nombre y apellido.", 400);
+    const c = normalizarChofer({
+      nombre,
+      telefono: tel,
+      titulo: limpio(b.titulo, 60) || "Movilidad Ejecutiva",
+      zona: limpio(b.zona, 60),
+      placa: limpio(b.placa, 20),
+      unidad: limpio(b.unidad, 40),
+      plan: ["tarjeta", "pro", "flota"].includes(b.plan) ? b.plan : "pro",
+      pago: b.pago === "anual" ? "anual" : "mensual",
+      servicios: Array.isArray(b.servicios) ? b.servicios : [],
+      id,
+    }, null);
+    c.fechaAlta = new Date().toISOString().slice(0, 10);
+    const flotas = (await gh(env).leer("src/data/flotas.json")).datos;
+    await modificar(env, "src/data/choferes.json", `Registro: alta de ${id}`, (l) => {
+      if (l.some((x) => x.id === id)) throw new Err("Ya existe un chofer con ese nombre. Escribe tu nombre completo.", 409);
+      if (l.some((x) => tel10(x.telefono) === tel)) throw new Err("Ese telefono ya esta registrado.", 409);
+      l.push(c);
+      return l;
+    }, (l) => validarChoferes(l, flotas));
+    await env.PINS.delete(`inv:${t}`);
+    const pin = await generarPin(env, id);
+    return json({ ok: true, id, pin, panel: `/chofer/${id}/`, tarjeta: `/t/${id}/` });
+  } catch (e) {
+    if (e instanceof Err) return json({ error: e.message }, e.status);
+    return json({ error: "Error inesperado: " + (e.message || e) }, 500);
+  }
+}
+
 export async function admin(req, env, { json, igual }) {
   const url = new URL(req.url);
   const ruta = url.pathname.replace(/^\/api\/admin\/?/, "");

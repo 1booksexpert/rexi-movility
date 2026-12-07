@@ -9,7 +9,7 @@
 //    GET  /api/chofer/<id>/pausa  -> público (la tarjeta lo lee para ocultar lo pausado).
 //    POST /api/chofer/<id>/pausa  -> con x-pin del chofer; guarda la lista de ids pausados.
 import { DurableObject } from "cloudflare:workers";
-import { admin } from "./admin.js";
+import { admin, registro } from "./admin.js";
 
 const HORAS_MAX = 6;
 const MIN_TRAS_FIN = 30;
@@ -86,15 +86,12 @@ async function pausa(req, env, choferId) {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
-<<<<<<< HEAD
+    if (url.pathname === "/api/registro") return registro(req, env, { json });
     if (url.pathname.startsWith("/api/admin/")) return admin(req, env, { json, igual });
-=======
 
     // Lo que el chofer activa/desactiva en su cuenta.
     const mp = url.pathname.match(/^\/api\/chofer\/([a-z0-9][a-z0-9-]{1,39})\/pausa$/);
     if (mp) return pausa(req, env, mp[1]);
-
->>>>>>> quitar-mty-petfriendly
     const m = url.pathname.match(/^\/api\/trips(?:\/([2-9a-hj-km-np-z]{10}))?(?:\/(loc|end|passenger))?$/);
     if (!m) return json({ error: "not_found" }, 404);
     const [, id, op] = m;
