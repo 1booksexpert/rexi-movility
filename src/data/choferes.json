@@ -250,15 +250,5 @@
       }
     ],
     "fechaAlta": "2026-12-07"
-  },
-  {
-    "nombre": "Prueba Historial UI",
-    "telefono": "8990000003",
-    "placa": "UI1234",
-    "unidad": "UI 01",
-    "plan": "pro",
-    "id": "prueba-hist-ui",
-    "servicios": [],
-    "fechaAlta": "2026-12-11"
   }
 ]
