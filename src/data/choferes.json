@@ -250,5 +250,14 @@
       }
     ],
     "fechaAlta": "2026-12-07"
+  },
+  {
+    "nombre": "Prueba Avisos",
+    "telefono": "8990000001",
+    "unidad": "Test",
+    "plan": "pro",
+    "id": "prueba-avisos",
+    "servicios": [],
+    "fechaAlta": "2026-12-11"
   }
 ]
