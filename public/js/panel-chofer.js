@@ -152,6 +152,64 @@
       .then(function () { b.disabled = false; });
   };
 
+  // Historial de trabajo: viajes terminados, con duración y distancia.
+  function fechaHist(ms) {
+    var d = new Date(ms);
+    return isNaN(d.getTime()) ? "" : d.toLocaleString("es-MX", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  }
+  function durHist(seg) {
+    seg = Math.max(0, Math.round(seg || 0));
+    var h = Math.floor(seg / 3600), m = Math.round((seg % 3600) / 60);
+    if (h) return h + " h " + (m < 10 ? "0" : "") + m + " min";
+    return m < 1 ? "menos de 1 min" : m + " min";
+  }
+  function inicioDelDia(ms) { var d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); }
+  function pintarHist(l) {
+    var ahora = Date.now(), hoy = inicioDelDia(ahora), semana = hoy - 6 * 86400000, mes = new Date(ahora); mes.setDate(1); mes.setHours(0, 0, 0, 0);
+    function suma(desde) {
+      var n = 0, km = 0;
+      l.forEach(function (v) { if ((v.inicio || 0) >= desde) { n++; km += Number(v.km) || 0; } });
+      return { n: n, km: km };
+    }
+    var grupos = [["Hoy", suma(hoy)], ["7 días", suma(semana)], ["Este mes", suma(mes.getTime())], ["Total", suma(0)]];
+    var res = $("#hist-resumen"); res.textContent = ""; res.hidden = false;
+    grupos.forEach(function (g) {
+      var caja = document.createElement("div");
+      var b = document.createElement("b"); b.textContent = g[1].n + (g[1].n === 1 ? " viaje" : " viajes");
+      var s = document.createElement("span"); s.textContent = g[0] + " · " + g[1].km.toFixed(1) + " km";
+      caja.appendChild(b); caja.appendChild(s); res.appendChild(caja);
+    });
+    var ul = $("#hist-lista"); ul.textContent = ""; ul.hidden = false;
+    l.slice(0, 20).forEach(function (v) {
+      var li = document.createElement("li");
+      var b = document.createElement("b"); b.textContent = fechaHist(v.inicio);
+      var s = document.createElement("small");
+      s.textContent = durHist(v.seg) + " · " + (Number(v.km) || 0).toFixed(1) + " km" + (v.unidad ? " · " + v.unidad : "");
+      li.appendChild(b); li.appendChild(s);
+      if (v.estado === "auto") {
+        var a = document.createElement("small"); a.className = "auto"; a.textContent = "Sin cerrar: se cerró automáticamente.";
+        li.appendChild(a);
+      }
+      ul.appendChild(li);
+    });
+  }
+  $("#hist-ver").onclick = function () {
+    var b = this, msg = $("#hist-msg"), pin = $("#hist-pin").value.trim();
+    $("#hist-resumen").hidden = true; $("#hist-lista").hidden = true; msg.textContent = "";
+    if (!pin) { msg.textContent = "Escribe tu PIN."; return; }
+    b.disabled = true; msg.textContent = "Buscando…";
+    U.api("/api/chofer/" + D.id + "/historial", { headers: { "x-pin": pin } }).then(function (r) {
+      if (r.status === 401) { msg.textContent = "PIN incorrecto."; return; }
+      if (r.status === 429) { msg.textContent = "Demasiados intentos. Espera " + Math.ceil((r.j.reintentar_en_s || 900) / 60) + " min."; return; }
+      if (!r.ok) { msg.textContent = "No se pudo leer el historial."; return; }
+      var l = r.j.viajes || [];
+      if (!l.length) { msg.textContent = "Todavía no tienes viajes terminados."; return; }
+      msg.textContent = l.length + (l.length === 1 ? " viaje" : " viajes") + " en tu historial";
+      pintarHist(l);
+    }).catch(function () { msg.textContent = "Sin conexión. Intenta de nuevo."; })
+      .then(function () { b.disabled = false; });
+  };
+
   // Reanuda si se recargó la página con un viaje en curso.
   if (viaje && viaje.id) {
     U.api("/api/trips/" + viaje.id).then(function (r) {

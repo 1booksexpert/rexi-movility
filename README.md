@@ -177,6 +177,14 @@ Para activar el correo (una vez, en `api/`):
 
 Nota: con el remitente de pruebas de Resend (`onboarding@resend.dev`) solo se puede enviar al correo dueño de la cuenta. Verifica tu dominio para enviar a otros.
 
+### Historial de trabajo
+
+Cada viaje terminado se guarda solo: fecha y hora de inicio, duración, distancia recorrida (según el GPS del chofer) y unidad/placa. Se conservan los **últimos 100 viajes por chofer** en KV (`hist:<id-chofer>`); al borrar un chofer se borra su historial.
+
+- El chofer lo ve en su panel, sección **Mi historial de trabajo**, con su PIN: totales de hoy, 7 días, mes y global.
+- El administrador lo ve en `/admin/` > menú **⋯** del chofer > **Ver historial de trabajo**.
+- Si un viaje nunca se cerró, a las 6 horas se guarda con la nota "Sin cerrar: se cerró automáticamente" y la última hora conocida, para no perder el registro.
+
 ### Mensajes a los choferes
 
 `/admin/` > **Mensajes**: elige **Todos** o un chofer, escribe el aviso (o usa una plantilla), guárdalo y mándalo por WhatsApp. El aviso queda en el panel del chofer, en **Avisos de REXI**, y se lee con su PIN. Los últimos 100 avisos se guardan en KV (`admin:mensajes`); cada chofer solo ve los suyos.

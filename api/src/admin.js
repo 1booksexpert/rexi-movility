@@ -375,6 +375,10 @@ async function leerMensajes(env) {
   try { const l = JSON.parse((await env.PINS.get("admin:mensajes")) || "[]"); return Array.isArray(l) ? l : []; } catch { return []; }
 }
 
+async function leerHistorial(env, id) {
+  try { const l = JSON.parse((await env.PINS.get(`hist:${id}`)) || "[]"); return Array.isArray(l) ? l : []; } catch { return []; }
+}
+
 async function leerCuerpo(req, max = 12000) {
   const raw = await req.text();
   if (raw.length > max) throw new Err("Datos demasiado grandes.", 413);
@@ -436,6 +440,11 @@ export async function admin(req, env, { json, igual }) {
     }
     await guard.fetch("https://do/ok", { method: "POST" });
 
+    if (ruta === "historial" && req.method === "GET") {
+      const id = String(url.searchParams.get("id") || "").trim().toLowerCase();
+      if (!ID_RE.test(id)) throw new Err("Ese chofer no existe.", 404);
+      return json({ viajes: await leerHistorial(env, id) });
+    }
     if (ruta === "datos" && req.method === "GET") {
       const g = gh(env);
       const [c, f, p, k, inv, msg] = await Promise.all([g.leer("src/data/choferes.json"), g.leer("src/data/flotas.json"), g.leer(PL_JSON), env.PINS.list({ prefix: "pin:" }), listarInvitaciones(env), leerMensajes(env)]);
@@ -552,6 +561,7 @@ export async function admin(req, env, { json, igual }) {
         return lista.filter((x) => x.id !== id);
       }, (l) => validarChoferes(l, flotas));
       await env.PINS.delete(`pin:${id}`);
+      await env.PINS.delete(`hist:${id}`);
       return json({ ok: true, choferes: out });
     }
     if (ruta === "pin") {

@@ -72,6 +72,7 @@
       if (c.plan) tags.push(el("span", { "class": "chip", text: (PLAN[c.plan] || c.plan) + (c.pago === "anual" ? " anual" : "") }));
       if (sinPin(c)) tags.push(el("button", { "class": "sinpin", text: "Sin PIN: generar", onclick: function () { pin(c, true); } }));
       var menu = el("div", { "class": "menu" }, [
+        el("button", { text: "Ver historial de trabajo", onclick: function () { abrirHist(c); } }),
         el("button", { text: "Generar PIN nuevo", onclick: function () { pin(c); } }),
         el("button", { text: "Copiar enlace de la tarjeta", onclick: function () { copiar(SITIO + "/t/" + c.id + "/", "Enlace de la tarjeta copiado."); } }),
         el("button", { text: "Copiar enlace del panel", onclick: function () { copiar(SITIO + "/chofer/" + c.id + "/", "Enlace del panel copiado."); } }),
@@ -550,6 +551,54 @@
     if (t) { $("#msg-texto").value = t; $("#msg-texto").dispatchEvent(new Event("input")); }
     $("#msg-texto").focus();
   };
+
+  // ---- Historial de trabajo del chofer (viajes terminados)
+  function fechaHist(ms) {
+    var d = new Date(ms);
+    return isNaN(d.getTime()) ? "" : d.toLocaleString("es-MX", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  }
+  function durHist(seg) {
+    seg = Math.max(0, Math.round(seg || 0));
+    var h = Math.floor(seg / 3600), m = Math.round((seg % 3600) / 60);
+    if (h) return h + " h " + (m < 10 ? "0" : "") + m + " min";
+    return m < 1 ? "menos de 1 min" : m + " min";
+  }
+  function inicioDelDia(ms) { var d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); }
+  function pintarHist(l) {
+    var ahora = Date.now(), hoy = inicioDelDia(ahora), semana = hoy - 6 * 86400000, mes = new Date(ahora); mes.setDate(1); mes.setHours(0, 0, 0, 0);
+    function suma(desde) {
+      var n = 0, km = 0;
+      l.forEach(function (v) { if ((v.inicio || 0) >= desde) { n++; km += Number(v.km) || 0; } });
+      return { n: n, km: km };
+    }
+    var res = $("#hist-resumen"); res.textContent = ""; res.hidden = false;
+    [["Hoy", suma(hoy)], ["7 días", suma(semana)], ["Este mes", suma(mes.getTime())], ["Total", suma(0)]].forEach(function (g) {
+      res.appendChild(el("div", {}, [
+        el("b", { text: g[1].n + (g[1].n === 1 ? " viaje" : " viajes") }),
+        el("span", { text: g[0] + " · " + g[1].km.toFixed(1) + " km" })
+      ]));
+    });
+    var ul = $("#hist-lista"); ul.textContent = "";
+    l.slice(0, 40).forEach(function (v) {
+      var extra = durHist(v.seg) + " · " + (Number(v.km) || 0).toFixed(1) + " km" + (v.unidad ? " · " + v.unidad : "") + (v.placa ? " · " + v.placa : "");
+      var li = el("li", {}, [el("b", { text: fechaHist(v.inicio) }), el("small", { text: extra })]);
+      if (v.estado === "auto") li.appendChild(el("small", { "class": "auto", text: "Sin cerrar: se cerró automáticamente." }));
+      ul.appendChild(li);
+    });
+  }
+  function abrirHist(c) {
+    $("#hist-t").textContent = "Historial de " + c.nombre;
+    $("#hist-sub").textContent = "Viajes terminados, con duración y distancia. Se guardan los últimos 100.";
+    $("#hist-resumen").hidden = true; $("#hist-lista").textContent = ""; $("#hist-msg").textContent = "Cargando…";
+    $("#dlg-hist").showModal();
+    api("historial?id=" + encodeURIComponent(c.id)).then(function (r) {
+      var l = r.viajes || [];
+      if (!l.length) { $("#hist-msg").textContent = "Todavía no tiene viajes terminados."; return; }
+      $("#hist-msg").textContent = l.length + (l.length === 1 ? " viaje" : " viajes") + " registrados";
+      pintarHist(l);
+    }).catch(function (e) { $("#hist-msg").textContent = e.message; });
+  }
+  $("#cerrar-hist").onclick = function () { $("#dlg-hist").close(); };
 
   // ---- Recuperar y cambiar la contraseña del administrador
   $("#olvide").onclick = function () { $("#rec-msg").textContent = ""; $("#dlg-rec").showModal(); };

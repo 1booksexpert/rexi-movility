@@ -85,6 +85,16 @@ const grupos = [
           <p class="msg" id="avisos-msg" role="status" aria-live="polite"></p>
           <ul class="avisos-lista" id="avisos-lista" hidden></ul>
         </details>
+
+        <details class="oferta" id="historial">
+          <summary>Mi historial de trabajo</summary>
+          <p class="ayuda">Tus últimos viajes con duración y distancia recorrida. Escribe tu PIN para verlos.</p>
+          <label class="campo"><span>Tu PIN</span><input id="hist-pin" type="password" inputmode="numeric" autocomplete="current-password" /></label>
+          <button class="btn btn-amarillo" type="button" id="hist-ver">Ver mi historial</button>
+          <p class="msg" id="hist-msg" role="status" aria-live="polite"></p>
+          <div class="hist-resumen" id="hist-resumen" hidden></div>
+          <ul class="avisos-lista" id="hist-lista" hidden></ul>
+        </details>
       </div>
 
       <!-- Viaje activo -->
@@ -154,6 +164,15 @@ const grupos = [
   .panel-app .avisos-lista li { background: #0f172a; border: 1px solid #334155; border-left: 4px solid #ffc72c; border-radius: .7rem; padding: .7rem .8rem; }
   .panel-app .avisos-lista p { white-space: pre-wrap; overflow-wrap: anywhere; color: #f1f5f9; margin: 0 0 .3rem; }
   .panel-app .avisos-lista small { color: #94a3b8; }
+  .panel-app .hist-resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(6.5rem, 100%), 1fr)); gap: .5rem; }
+  .panel-app .hist-resumen div { background: #0f172a; border: 1px solid #334155; border-radius: .7rem; padding: .55rem .7rem; }
+  .panel-app .hist-resumen b { display: block; color: #ffc72c; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+  .panel-app .hist-resumen span { color: #cbd5e1; font-size: .8rem; font-weight: 600; }
+  .panel-app .hist-lista { list-style: none; display: grid; gap: .5rem; padding: 0; margin: 0; }
+  .panel-app .hist-lista li { background: #0f172a; border: 1px solid #334155; border-radius: .7rem; padding: .6rem .75rem; display: grid; gap: .15rem; }
+  .panel-app .hist-lista b { color: #f1f5f9; font-size: .95rem; }
+  .panel-app .hist-lista small { color: #94a3b8; }
+  .panel-app .hist-lista .auto { color: #fca5a5; font-weight: 600; }
   .panel-app .oferta fieldset { border: 1px solid #334155; border-radius: .75rem; padding: .6rem .8rem .8rem; display: grid; gap: .1rem; }
   .panel-app .oferta legend { padding: 0 .4rem; color: #ffc72c; font-weight: 700; font-size: .9375rem; }
   .panel-app .oferta .op { display: flex; align-items: center; gap: .7rem; min-height: 44px; cursor: pointer; }

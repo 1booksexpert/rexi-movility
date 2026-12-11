@@ -242,6 +242,16 @@ import catalogo from '../../data/catalogo-servicios.json';
       </form>
     </dialog>
 
+    <dialog id="dlg-hist">
+      <div class="pin-box" style="text-align:left;max-width:44rem">
+        <div class="dlg-cab"><h2 id="hist-t">Historial de trabajo</h2><button type="button" class="ghost" id="cerrar-hist" aria-label="Cerrar">✕</button></div>
+        <p class="ayuda" id="hist-sub">Viajes terminados, con duración y distancia.</p>
+        <div class="hist-resumen" id="hist-resumen" hidden></div>
+        <p id="hist-msg" class="ayuda" role="status" aria-live="polite"></p>
+        <ul id="hist-lista" class="lista hist-lista"></ul>
+      </div>
+    </dialog>
+
     <dialog id="dlg-p">
       <form method="dialog" id="form-p">
         <div class="dlg-cab"><h2>Paquete</h2></div>
@@ -414,6 +424,15 @@ import catalogo from '../../data/catalogo-servicios.json';
   .adm .msg-item details > div { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .5rem; }
   .adm .msg-item summary { cursor: pointer; min-height: 36px; display: flex; align-items: center; font-weight: 600; color: var(--suave); }
   .adm .msg-item button { min-height: 34px; padding: .1rem .7rem; font-size: .86rem; }
+  .adm .hist-resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(7.5rem, 100%), 1fr)); gap: .5rem; margin-bottom: .8rem; }
+  .adm .hist-resumen div { border: 1px solid var(--linea); border-radius: .8rem; padding: .6rem .75rem; background: #f8fafc; }
+  .adm .hist-resumen b { display: block; font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+  .adm .hist-resumen span { font-size: .82rem; color: var(--suave); font-weight: 600; }
+  .adm .hist-lista { gap: .5rem; }
+  .adm .hist-lista li { border-left: 4px solid var(--tinta); }
+  .adm .hist-lista b { font-size: .95rem; }
+  .adm .hist-lista small { color: var(--suave); }
+  .adm .hist-lista .auto { color: #b45309; font-weight: 600; }
   @media (max-width: 30rem) { .adm .chofer { grid-template-columns: auto 1fr; } .adm .chofer > .sw { grid-column: 1 / -1; grid-row: auto; justify-self: start; } .adm .tags, .adm .acc { grid-column: 1 / -1; } }
   @media (prefers-reduced-motion: reduce) { .adm * { transition: none !important; } }
 </style>

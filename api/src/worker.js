@@ -38,6 +38,28 @@ async function sha256(txt) {
 }
 export const hashPin = (choferId, pin) => sha256(`${choferId}:${pin}`);
 
+// Historial de trabajo: últimos 100 viajes por chofer, en KV "hist:<id-chofer>".
+const MAX_HIST = 100;
+function distM(a, b) { // metros entre dos coordenadas
+  const R = 6371000, r = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r;
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
+async function leerHistorial(env, choferId) {
+  try {
+    const l = JSON.parse((await env.PINS.get(`hist:${choferId}`)) || "[]");
+    return Array.isArray(l) ? l : [];
+  } catch { return []; }
+}
+async function guardarHistorial(env, choferId, entrada) {
+  if (!ID_CHOFER.test(choferId || "")) return;
+  const lista = await leerHistorial(env, choferId);
+  lista.unshift(entrada);
+  await env.PINS.put(`hist:${choferId}`, JSON.stringify(lista.slice(0, MAX_HIST)));
+}
+
+
 const num = (v, min, max) => (typeof v === "number" && isFinite(v) && v >= min && v <= max ? v : null);
 const txt = (v, n) => (typeof v === "string" ? v.replace(/[<>]/g, "").trim().slice(0, n) : "");
 const ID_CHOFER = /^[a-z0-9][a-z0-9-]{1,39}$/;
@@ -45,9 +67,8 @@ const ID_CHOFER = /^[a-z0-9][a-z0-9-]{1,39}$/;
 const ID_ITEM = /^[a-z0-9][a-z0-9-]{0,59}$/;
 const CLAVES_PAUSA = ["servicios", "tipos", "modalidades", "zonas"];
 
-// Avisos del administrador para un chofer: se leen con su PIN y solo ve los suyos.
-async function mensajesChofer(req, env, choferId) {
-  if (req.method !== "GET") return json({ error: "method" }, 405);
+// PIN compartido por las consultas del chofer (mensajes, historial).
+async function choferAutenticado(req, env, choferId) {
   const pin = String(req.headers.get("x-pin") || "");
   if (!pin) return json({ error: "pin" }, 401);
 
@@ -62,6 +83,14 @@ async function mensajesChofer(req, env, choferId) {
     return json({ error: "pin" }, 401);
   }
   await guard.fetch("https://do/ok", { method: "POST" });
+  return null;
+}
+
+// Avisos del administrador para un chofer: se leen con su PIN y solo ve los suyos.
+async function mensajesChofer(req, env, choferId) {
+  if (req.method !== "GET") return json({ error: "method" }, 405);
+  const no = await choferAutenticado(req, env, choferId);
+  if (no) return no;
 
   let lista = [];
   try { lista = JSON.parse((await env.PINS.get("admin:mensajes")) || "[]"); } catch {}
@@ -70,6 +99,14 @@ async function mensajesChofer(req, env, choferId) {
     .slice(0, 50)
     .map((m) => ({ id: m.id, texto: m.texto, creado: m.creado, plantilla: m.plantilla || "" }));
   return json({ ok: true, mensajes: mias });
+}
+
+// Historial de trabajo del chofer (también con PIN).
+async function historialChofer(req, env, choferId) {
+  if (req.method !== "GET") return json({ error: "method" }, 405);
+  const no = await choferAutenticado(req, env, choferId);
+  if (no) return no;
+  return json({ ok: true, viajes: await leerHistorial(env, choferId) });
 }
 
 async function pausa(req, env, choferId) {
@@ -121,6 +158,8 @@ export default {
     if (mp) return pausa(req, env, mp[1]);
     const mm = url.pathname.match(/^\/api\/chofer\/([a-z0-9][a-z0-9-]{1,39})\/mensajes$/);
     if (mm) return mensajesChofer(req, env, mm[1]);
+    const mh = url.pathname.match(/^\/api\/chofer\/([a-z0-9][a-z0-9-]{1,39})\/historial$/);
+    if (mh) return historialChofer(req, env, mh[1]);
     const m = url.pathname.match(/^\/api\/trips(?:\/([2-9a-hj-km-np-z]{10}))?(?:\/(loc|end|passenger))?$/);
     if (!m) return json({ error: "not_found" }, 404);
     const [, id, op] = m;
@@ -155,7 +194,7 @@ export default {
       await stub.fetch("https://do/init", {
         method: "POST",
         body: JSON.stringify({
-          token, choferId,
+          id: tripId, token, choferId,
           nombre: txt(b.nombre, 40), placa: txt(b.placa, 14), unidad: txt(b.unidad, 40),
         }),
       });
@@ -185,7 +224,7 @@ export class Trip extends DurableObject {
 
     if (op === "init") {
       if (t) return json({ error: "exists" }, 409);
-      t = { token: body.token, choferId: body.choferId, nombre: body.nombre, placa: body.placa, unidad: body.unidad, status: "active", loc: null, pax: null, paxTs: 0 };
+      t = { id: body.id || "", token: body.token, choferId: body.choferId, nombre: body.nombre, placa: body.placa, unidad: body.unidad, status: "active", inicio: Date.now(), km: 0, loc: null, pax: null, paxTs: 0 };
       await this.ctx.storage.put("t", t);
       await this.ctx.storage.setAlarm(Date.now() + HORAS_MAX * 3600e3);
       return json({ ok: true });
@@ -208,7 +247,15 @@ export class Trip extends DurableObject {
       if (t.status !== "active") return json({ error: "ended" }, 410);
       const lat = num(body.lat, -90, 90), lng = num(body.lng, -180, 180);
       if (lat === null || lng === null) return json({ error: "datos" }, 400);
-      t.loc = { lat, lng, spd: num(body.spd, 0, 400), hdg: num(body.hdg, 0, 360), acc: num(body.acc, 0, 100000), ts: Date.now() };
+      const ahora = Date.now();
+      const nueva = { lat, lng, spd: num(body.spd, 0, 400), hdg: num(body.hdg, 0, 360), acc: num(body.acc, 0, 100000), ts: ahora };
+      // Suma distancia recorrida, descartando saltos raros de GPS.
+      if (t.loc && ahora - t.loc.ts > 1000) {
+        const d = distM(t.loc, nueva), dt = (ahora - t.loc.ts) / 1000;
+        const precisa = !(nueva.acc > 150);
+        if (precisa && d >= 5 && d <= 2000 && d / dt <= 55) t.km = (t.km || 0) + d;
+      }
+      t.loc = nueva;
       await this.ctx.storage.put("t", t);
       return json({ ok: true });
     }
@@ -226,11 +273,21 @@ export class Trip extends DurableObject {
 
     if (op === "end") {
       if (!esChofer) return json({ error: "token" }, 403);
-      t.status = "ended";
-      t.loc = null;
-      t.pax = null;
-      await this.ctx.storage.put("t", t);
-      await this.ctx.storage.setAlarm(Date.now() + MIN_TRAS_FIN * 60e3);
+      if (t.status === "active") {
+        const fin = Date.now(), inicio = t.inicio || fin;
+        t.status = "ended";
+        t.fin = fin;
+        t.loc = null;
+        t.pax = null;
+        await this.ctx.storage.put("t", t);
+        await this.ctx.storage.setAlarm(Date.now() + MIN_TRAS_FIN * 60e3);
+        try {
+          await guardarHistorial(this.env, t.choferId, {
+            id: t.id || "", inicio, fin, seg: Math.round((fin - inicio) / 1000),
+            km: Math.round((t.km || 0) / 10) / 100, placa: t.placa || "", unidad: t.unidad || "", estado: "ok",
+          });
+        } catch {}
+      }
       return json({ ok: true });
     }
 
@@ -238,6 +295,18 @@ export class Trip extends DurableObject {
   }
 
   async alarm() {
+    const t = await this.ctx.storage.get("t");
+    // Viaje que nunca se cerró: se guarda como aviso, con la última señal conocida.
+    if (t && t.status === "active" && t.choferId) {
+      try {
+        const inicio = t.inicio || Date.now();
+        const fin = (t.loc && t.loc.ts) || inicio;
+        await guardarHistorial(this.env, t.choferId, {
+          id: t.id || "", inicio, fin, seg: Math.round((fin - inicio) / 1000),
+          km: Math.round((t.km || 0) / 10) / 100, placa: t.placa || "", unidad: t.unidad || "", estado: "auto",
+        });
+      } catch {}
+    }
     await this.ctx.storage.deleteAll();
   }
 }
