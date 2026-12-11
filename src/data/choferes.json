@@ -250,15 +250,5 @@
       }
     ],
     "fechaAlta": "2026-12-07"
-  },
-  {
-    "nombre": "Prueba Historial",
-    "telefono": "8990000002",
-    "placa": "ABC123",
-    "unidad": "Hist 01",
-    "plan": "pro",
-    "id": "prueba-hist",
-    "servicios": [],
-    "fechaAlta": "2026-12-11"
   }
 ]
