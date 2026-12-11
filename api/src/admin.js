@@ -349,10 +349,12 @@ async function enviarCorreo(env, { asunto, texto, html }) {
   }
   if (!r.ok) throw new Err("No pude enviar el correo (" + r.status + "): " + (r.cuerpo || "respuesta vacía de Resend"), 502);}
 
-const hashClave = async (clave, salt) => {
+// Cloudflare Workers topa PBKDF2 en 100,000 iteraciones (mas da error).
+const ITER_CLAVE = 100000;
+const hashClave = async (clave, salt, iter = ITER_CLAVE) => {
   const e = new TextEncoder();
   const k = await crypto.subtle.importKey("raw", e.encode(clave), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: e.encode(salt), iterations: 150000, hash: "SHA-256" }, k, 256);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: e.encode(salt), iterations: Math.min(iter, 100000), hash: "SHA-256" }, k, 256);
   return [...new Uint8Array(bits)].map((b) => b.toString(16).padStart(2, "0")).join("");
 };
 async function claveGuardada(env) {
@@ -362,11 +364,11 @@ async function claveValida(env, intento, igual) {
   if (!intento) return false;
   if (env.ADMIN_PASSWORD && igual(intento, env.ADMIN_PASSWORD)) return true;
   const g = await claveGuardada(env);
-  return !!(g && igual(await hashClave(intento, g.salt), g.hash));
+  return !!(g && igual(await hashClave(intento, g.salt, g.iter || ITER_CLAVE), g.hash));
 }
 async function guardarClave(env, nueva) {
   const salt = token32();
-  await env.PINS.put("admin:clave", JSON.stringify({ salt, hash: await hashClave(nueva, salt), actualizado: new Date().toISOString() }));
+  await env.PINS.put("admin:clave", JSON.stringify({ salt, hash: await hashClave(nueva, salt), iter: ITER_CLAVE, actualizado: new Date().toISOString() }));
 }
 
 async function leerMensajes(env) {
