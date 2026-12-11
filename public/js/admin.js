@@ -36,7 +36,7 @@
   function cargar() {
     return api("datos").then(function (d) { D = d; $("#login").hidden = true; $("#app").hidden = false; try { sessionStorage.setItem("rexi-admin", clave); } catch (e) {} pintar(); });
   }
-  function pintar() { pintarResumen(); pintarC(); pintarF(); pintarP(); pintarI(); }
+  function pintar() { pintarResumen(); pintarC(); pintarF(); pintarP(); pintarI(); pintarM(); }
 
   function pintarResumen() {
     var n = D.choferes, act = n.filter(function (c) { return c.activo !== false; }).length;
@@ -453,18 +453,167 @@
       .then(function () { $("#actualizar").disabled = false; });
   };
 
+  // ---- Mensajes a los choferes (se guardan en la nube y se avisan por WhatsApp)
+  var PLANTILLAS = {
+    operativo: "Hola, mañana hay operativo en el centro. Evita la zona y avisa si tienes un servicio programado.",
+    turno: "Hola, necesitamos cambiar tu turno. Responde este mensaje para confirmar el horario nuevo.",
+    pago: "Hola, recuerda que tu pago de la semana ya está disponible. Revisa tu panel o escribe si tienes alguna duda.",
+    tarjeta: "Hola, tu tarjeta digital de REXI ya está lista. Compártela con tus pasajeros y sigue recibiendo servicios.",
+    mantenimiento: "Hola, recuerda revisar tu unidad antes de salir: llantas, luces y documentos en orden. Gracias por cuidar el servicio."
+  };
+  var resetToken = "";
+  function buscar(id) { return (D && D.choferes || []).filter(function (c) { return c.id === id; })[0] || null; }
+  function fechaHora(iso) {
+    var d = new Date(iso);
+    return isNaN(d.getTime()) ? "" : d.toLocaleString("es-MX", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  }
+  function waMsg(c, m) {
+    var t = String(c.telefono || "").replace(/\D/g, "").slice(-10);
+    return "https://wa.me/52" + t + "?text=" + encodeURIComponent("Aviso de REXI Movilidad:\n\n" + m.texto);
+  }
+
+  function pintarM() {
+    var sel = $("#msg-para");
+    if (!sel) return;
+    var act = (D.choferes || []).filter(function (c) { return c.activo !== false; });
+    var cur = sel.value;
+    sel.textContent = "";
+    sel.appendChild(el("option", { value: "todos", text: "Todos los choferes activos (" + act.length + ")" }));
+    act.forEach(function (c) { sel.appendChild(el("option", { value: c.id, text: c.nombre })); });
+    if ([].some.call(sel.options, function (o) { return o.value === cur; })) sel.value = cur;
+
+    var ul = $("#lista-m"); ul.textContent = "";
+    var lista = D.mensajes || [];
+    $("#msg-cuenta-h").textContent = lista.length ? lista.length + (lista.length === 1 ? " aviso" : " avisos") : "";
+    $("#msg-cuenta-h").hidden = !lista.length;
+    lista.forEach(function (m) {
+      var ids = m.destinatarios || [];
+      var nombres = ids.map(function (id) { var c = buscar(id); return c ? c.nombre : id; });
+      var quienes = nombres.length === 1 ? nombres[0] : nombres.length + " choferes";
+      var det = el("details", {}, [el("summary", { text: "Enviar por WhatsApp" })]);
+      var box = el("div");
+      ids.forEach(function (id) {
+        var c = buscar(id);
+        if (!c) return;
+        box.appendChild(el("a", { "class": "btn-wa", href: waMsg(c, m), target: "_blank", rel: "noopener", text: c.nombre.split(" ")[0] }));
+      });
+      det.appendChild(box);
+      ul.appendChild(el("li", { "class": "msg-item" }, [
+        el("p", { "class": "msg-txt", text: m.texto }),
+        el("div", { "class": "sub", text: fechaHora(m.creado) + " · " + quienes }),
+        el("div", { "class": "acc" }, [det, el("button", { "class": "ghost peligro", text: "Borrar", onclick: function () { borrarMsg(m); } })])
+      ]));
+    });
+    if (!lista.length) ul.appendChild(el("li", { "class": "vacio" }, [
+      el("p", { text: "Todavía no has enviado avisos. Escribe uno arriba y guárdalo." })
+    ]));
+  }
+
+  function guardarMsg() {
+    var texto = $("#msg-texto").value.trim();
+    var err = $("#err-msg"), ok = $("#ok-msg");
+    err.hidden = true; ok.hidden = true; $("#msg-envio").hidden = true;
+    if (!texto) { err.textContent = "Escribe el mensaje."; err.hidden = false; return; }
+    var para = $("#msg-para").value;
+    var b = $("#msg-guardar"); b.disabled = true;
+    api("mensaje", { texto: texto, ids: para === "todos" ? "todos" : [para], plantilla: $("#msg-plantilla").value }).then(function (r) {
+      D.mensajes = [r.mensaje].concat((D.mensajes || []).filter(function (x) { return x.id !== r.mensaje.id; }));
+      pintarM();
+      var ids = r.mensaje.destinatarios || [];
+      var caja = $("#msg-envio-lista"); caja.textContent = "";
+      ids.forEach(function (id) {
+        var c = buscar(id);
+        if (!c) return;
+        caja.appendChild(el("a", { "class": "btn-wa", href: waMsg(c, r.mensaje), target: "_blank", rel: "noopener", text: "WhatsApp a " + c.nombre.split(" ")[0] }));
+      });
+      $("#msg-envio").hidden = false;
+      $("#msg-texto").value = ""; $("#msg-plantilla").value = ""; $("#msg-cuenta").textContent = "0";
+      var uno = ids.length === 1 ? buscar(ids[0]) : null;
+      ok.textContent = uno ? "Aviso guardado para " + uno.nombre + "." : "Aviso guardado para " + ids.length + " choferes.";
+      ok.hidden = false;
+    }).catch(function (e) { err.textContent = e.message; err.hidden = false; })
+      .then(function () { b.disabled = false; });
+  }
+
+  function borrarMsg(m) {
+    if (!confirm("¿Borrar este aviso? Dejará de verse en el panel de los choferes.")) return;
+    api("mensaje/borrar", { id: m.id }).then(function () {
+      D.mensajes = (D.mensajes || []).filter(function (x) { return x.id !== m.id; });
+      pintarM(); toast("Aviso borrado.");
+    }).catch(function (e) { toast(e.message, true); });
+  }
+
+  $("#msg-guardar").onclick = guardarMsg;
+  $("#msg-texto").addEventListener("input", function () { $("#msg-cuenta").textContent = this.value.length; });
+  $("#msg-plantilla").onchange = function () {
+    var t = PLANTILLAS[this.value];
+    if (t) { $("#msg-texto").value = t; $("#msg-texto").dispatchEvent(new Event("input")); }
+    $("#msg-texto").focus();
+  };
+
+  // ---- Recuperar y cambiar la contraseña del administrador
+  $("#olvide").onclick = function () { $("#rec-msg").textContent = ""; $("#dlg-rec").showModal(); };
+  $("#cerrar-rec").onclick = function () { $("#dlg-rec").close(); };
+  $("#rec-enviar").onclick = function () {
+    var b = this, msg = $("#rec-msg");
+    b.disabled = true; msg.textContent = "Enviando…";
+    api("recuperar", { email: $("#rec-email").value.trim() }).then(function () {
+      msg.textContent = "Listo. Revisa tu correo (y la carpeta de spam). El enlace vale 30 minutos.";
+    }).catch(function (e) { msg.textContent = e.message; })
+      .then(function () { b.disabled = false; });
+  };
+  $("#cerrar-reset").onclick = function () { $("#dlg-reset").close(); };
+  $("#form-reset").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var v1 = $("#reset-1").value, v2 = $("#reset-2").value, msg = $("#reset-msg");
+    if (v1.length < 10) { msg.textContent = "Usa al menos 10 caracteres."; return; }
+    if (v1 !== v2) { msg.textContent = "Las contraseñas no coinciden."; return; }
+    var b = this.querySelector('button[type="submit"]'); b.disabled = true; msg.textContent = "Guardando…";
+    api("recuperar/canjear", { token: resetToken, nueva: v1 }).then(function () {
+      resetToken = "";
+      msg.textContent = "Contraseña guardada. Ya puedes entrar con la nueva.";
+      $("#form-reset").reset();
+      setTimeout(function () { $("#dlg-reset").close(); $("#clave").value = ""; $("#clave").focus(); }, 1400);
+    }).catch(function (er) { msg.textContent = er.message; })
+      .then(function () { b.disabled = false; });
+  });
+  $("#clave-btn").onclick = function () { $("#form-clave").reset(); $("#clave-msg").textContent = ""; $("#dlg-clave").showModal(); };
+  $("#cerrar-clave").onclick = function () { $("#dlg-clave").close(); };
+  $("#form-clave").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var actual = $("#clave-actual").value, nueva = $("#clave-nueva").value, msg = $("#clave-msg");
+    if (nueva.length < 10) { msg.textContent = "Usa al menos 10 caracteres."; return; }
+    var b = this.querySelector('button[type="submit"]'); b.disabled = true; msg.textContent = "Guardando…";
+    api("clave", { actual: actual, nueva: nueva }).then(function () {
+      clave = nueva; try { sessionStorage.setItem("rexi-admin", clave); } catch (e) {}
+      msg.textContent = "Contraseña actualizada. Guárdala en un lugar seguro.";
+      $("#form-clave").reset();
+      setTimeout(function () { $("#dlg-clave").close(); }, 1400);
+    }).catch(function (er) { msg.textContent = er.message; })
+      .then(function () { b.disabled = false; });
+  });
+
+  // Enlace de recuperación: /admin/?reset=<token>
+  (function () {
+    var m = /[?&]reset=([a-f0-9]{32})/.exec(location.search);
+    if (!m) return;
+    resetToken = m[1];
+    try { history.replaceState(null, "", location.pathname); } catch (e) {}
+    $("#dlg-reset").showModal();
+  })();
+
   $("#login").addEventListener("submit", function (e) {
     e.preventDefault(); clave = $("#clave").value; $("#err-login").hidden = true;
     cargar().catch(function (er) { clave = ""; var p = $("#err-login"); p.textContent = er.message; p.hidden = false; });
   });
   $("#salir").onclick = function () { try { sessionStorage.removeItem("rexi-admin"); } catch (e) {} location.reload(); };
   function tab(id) {
-    ["c", "f", "p", "i"].forEach(function (k) {
+    ["c", "f", "p", "i", "m"].forEach(function (k) {
       $("#sec-" + k).hidden = k !== id;
       $("#tab-" + k).setAttribute("aria-selected", String(k === id));
     });
   }
-  $("#tab-c").onclick = function () { tab("c"); }; $("#tab-f").onclick = function () { tab("f"); }; $("#tab-p").onclick = function () { tab("p"); }; $("#tab-i").onclick = function () { tab("i"); };
+  $("#tab-c").onclick = function () { tab("c"); }; $("#tab-f").onclick = function () { tab("f"); }; $("#tab-p").onclick = function () { tab("p"); }; $("#tab-i").onclick = function () { tab("i"); }; $("#tab-m").onclick = function () { tab("m"); };
   $("#buscar").addEventListener("input", function (e) { q = e.target.value; pintarC(); });
   document.addEventListener("click", function (e) { [].forEach.call(document.querySelectorAll("details.mas[open]"), function (d) { if (!d.contains(e.target)) d.open = false; }); });
   if (clave) cargar().catch(function () { clave = ""; });

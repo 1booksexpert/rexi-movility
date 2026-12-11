@@ -124,6 +124,34 @@
     }, function () { msg.textContent = "Necesitamos el permiso de ubicación para iniciar."; }, { enableHighAccuracy: true, timeout: 15000 });
   });
 
+  // Avisos del administrador: se leen con el PIN del chofer.
+  function fechaAviso(iso) {
+    var d = new Date(iso);
+    return isNaN(d.getTime()) ? "" : d.toLocaleString("es-MX", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  }
+  $("#avisos-ver").onclick = function () {
+    var b = this, msg = $("#avisos-msg"), ul = $("#avisos-lista"), pin = $("#avisos-pin").value.trim();
+    ul.hidden = true; ul.textContent = ""; msg.textContent = "";
+    if (!pin) { msg.textContent = "Escribe tu PIN."; return; }
+    b.disabled = true; msg.textContent = "Buscando…";
+    U.api("/api/chofer/" + D.id + "/mensajes", { headers: { "x-pin": pin } }).then(function (r) {
+      if (r.status === 401) { msg.textContent = "PIN incorrecto."; return; }
+      if (r.status === 429) { msg.textContent = "Demasiados intentos. Espera " + Math.ceil((r.j.reintentar_en_s || 900) / 60) + " min."; return; }
+      if (!r.ok) { msg.textContent = "No se pudieron leer los avisos."; return; }
+      var l = r.j.mensajes || [];
+      if (!l.length) { msg.textContent = "No tienes avisos por ahora."; return; }
+      msg.textContent = l.length + (l.length === 1 ? " aviso" : " avisos");
+      ul.hidden = false;
+      l.forEach(function (m) {
+        var li = document.createElement("li");
+        var p = document.createElement("p"); p.textContent = m.texto;
+        var f = document.createElement("small"); f.textContent = fechaAviso(m.creado);
+        li.appendChild(p); li.appendChild(f); ul.appendChild(li);
+      });
+    }).catch(function () { msg.textContent = "Sin conexión. Intenta de nuevo."; })
+      .then(function () { b.disabled = false; });
+  };
+
   // Reanuda si se recargó la página con un viaje en curso.
   if (viaje && viaje.id) {
     U.api("/api/trips/" + viaje.id).then(function (r) {

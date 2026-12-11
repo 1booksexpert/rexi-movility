@@ -234,7 +234,9 @@ export async function registro(req, env, { json }) {
     }, null);
     c.fechaAlta = new Date().toISOString().slice(0, 10);
     const flotas = (await gh(env).leer("src/data/flotas.json")).datos;
+    const tope = maxChoferes(env);
     await modificar(env, "src/data/choferes.json", `Registro: alta de ${id}`, (l) => {
+      if (tope && l.length >= tope) throw new Err(`Estamos en etapa de pruebas: el registro esta limitado a ${tope} choferes. Escribe al administrador para ampliar el cupo.`, 403);
       if (l.some((x) => x.id === id)) throw new Err("Ya existe un chofer con ese nombre. Escribe tu nombre completo.", 409);
       if (l.some((x) => tel10(x.telefono) === tel)) throw new Err("Ese telefono ya esta registrado.", 409);
       l.push(c);
@@ -242,6 +244,19 @@ export async function registro(req, env, { json }) {
     }, (l) => validarChoferes(l, flotas));
     await env.PINS.delete(`inv:${t}`);
     const pin = await generarPin(env, id);
+    // Aviso al administrador: si el correo falla, el alta ya quedo hecha.
+    if (env.RESEND_API_KEY) {
+      try {
+        await enviarCorreo(env, {
+          asunto: `Nuevo chofer en REXI: ${nombre}`,
+          texto: `${nombre} se registro con el telefono ${tel} (plan ${c.plan || "pro"}). Panel: https://rexi-movility.pages.dev/chofer/${id}/`,
+          html: paginaCorreo(env, "Nuevo chofer registrado", [
+            `<b>${nombre}</b> acaba de registrarse en REXI con el telefono <b>${tel}</b>.`,
+            `Plan: <b>${c.plan || "pro"}</b>. Ya tiene su PIN y su tarjeta digital.`,
+          ], { url: `https://rexi-movility.pages.dev/chofer/${id}/`, texto: "Ver su panel" }),
+        });
+      } catch {}
+    }
     return json({ ok: true, id, pin, panel: `/chofer/${id}/`, tarjeta: `/t/${id}/` });
   } catch (e) {
     if (e instanceof Err) return json({ error: e.message }, e.status);
@@ -287,15 +302,124 @@ async function listarInvitaciones(env) {
   return out.filter((x) => x.telefono).sort((a, b) => String(b.creado).localeCompare(String(a.creado)));
 }
 
+// ---- Correo, contraseña del administrador y mensajes a los choferes.
+const correoAdmin = (env) => String(env.ADMIN_EMAIL || "1booksexpert@gmail.com").trim().toLowerCase();
+const MAX_MENSAJES = 100;
+// Tope de choferes para la etapa de pruebas (MAX_CHOFERES en wrangler.toml). 0 = sin limite.
+const maxChoferes = (env) => {
+  const n = Math.floor(Number(env.MAX_CHOFERES));
+  return n > 0 ? n : 0;
+};
+
+function paginaCorreo(env, titulo, parrafos, boton) {
+  const p = parrafos.map((t) => `<p style="margin:0 0 14px;line-height:1.5">${t}</p>`).join("");
+  const b = boton
+    ? `<p style="margin:22px 0"><a href="${boton.url}" style="background:#ffc72c;color:#14213d;font-weight:700;text-decoration:none;padding:12px 22px;border-radius:10px;display:inline-block">${boton.texto}</a></p>`
+    : "";
+  return `<!doctype html><html><body style="margin:0;background:#f3f5f8;padding:24px;font-family:'Segoe UI',system-ui,sans-serif;color:#14213d">
+<div style="max-width:520px;margin:0 auto;background:#fff;border-radius:14px;padding:26px">
+<p style="margin:0 0 18px;font-weight:800;font-size:20px">🚕 REXI Movilidad</p>
+<h1 style="margin:0 0 16px;font-size:19px">${titulo}</h1>${p}${b}
+<p style="margin:24px 0 0;color:#5b6577;font-size:12px">Este aviso se envió a ${correoAdmin(env)}</p>
+</div></body></html>`;
+}
+
+async function enviarCorreo(env, { asunto, texto, html }) {
+  if (!env.RESEND_API_KEY) throw new Err("Falta el secreto RESEND_API_KEY en el Worker para enviar correos.", 503);
+  const r = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { authorization: `Bearer ${String(env.RESEND_API_KEY).trim()}`, "content-type": "application/json" },
+    body: JSON.stringify({
+      from: env.ADMIN_FROM || "REXI Movilidad <onboarding@resend.dev>",
+      to: [correoAdmin(env)],
+      subject: asunto,
+      text: texto,
+      html,
+    }),
+  });
+  if (!r.ok) throw new Err("No pude enviar el correo (" + r.status + "): " + (await r.text()).slice(0, 160), 502);
+}
+
+const hashClave = async (clave, salt) => {
+  const e = new TextEncoder();
+  const k = await crypto.subtle.importKey("raw", e.encode(clave), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: e.encode(salt), iterations: 150000, hash: "SHA-256" }, k, 256);
+  return [...new Uint8Array(bits)].map((b) => b.toString(16).padStart(2, "0")).join("");
+};
+async function claveGuardada(env) {
+  try { const g = JSON.parse((await env.PINS.get("admin:clave")) || "null"); return g && g.hash && g.salt ? g : null; } catch { return null; }
+}
+async function claveValida(env, intento, igual) {
+  if (!intento) return false;
+  if (env.ADMIN_PASSWORD && igual(intento, env.ADMIN_PASSWORD)) return true;
+  const g = await claveGuardada(env);
+  return !!(g && igual(await hashClave(intento, g.salt), g.hash));
+}
+async function guardarClave(env, nueva) {
+  const salt = token32();
+  await env.PINS.put("admin:clave", JSON.stringify({ salt, hash: await hashClave(nueva, salt), actualizado: new Date().toISOString() }));
+}
+
+async function leerMensajes(env) {
+  try { const l = JSON.parse((await env.PINS.get("admin:mensajes")) || "[]"); return Array.isArray(l) ? l : []; } catch { return []; }
+}
+
+async function leerCuerpo(req, max = 12000) {
+  const raw = await req.text();
+  if (raw.length > max) throw new Err("Datos demasiado grandes.", 413);
+  try { return JSON.parse(raw || "{}"); } catch { return {}; }
+}
+
+async function recuperar(env, req, json) {
+  const b = await leerCuerpo(req, 2000);
+  const email = String(b.email || "").trim().toLowerCase();
+  if (email !== correoAdmin(env)) return json({ ok: true }); // no revela si el correo coincide
+  const ip = String(req.headers.get("cf-connecting-ip") || "0");
+  const k = `reset:ip:${ip}`;
+  if (await env.PINS.get(k)) throw new Err("Ya pediste un enlace hace un momento. Espera unos minutos.", 429);
+  if (!env.RESEND_API_KEY) throw new Err("El correo todavía no está configurado (falta el secreto RESEND_API_KEY).", 503);
+  const token = token32();
+  await env.PINS.put(`reset:${token}`, JSON.stringify({ creado: new Date().toISOString() }), { expirationTtl: 1800 });
+  const url = `https://rexi-movility.pages.dev/admin/?reset=${token}`;
+  await enviarCorreo(env, {
+    asunto: "REXI: restablece tu contraseña de administrador",
+    texto: `Elige tu nueva contraseña aquí (vale 30 minutos y una sola vez): ${url}`,
+    html: paginaCorreo(env, "Restablecer contraseña", [
+      "Recibimos una solicitud para cambiar la contraseña del panel de administración de REXI.",
+      "El enlace vale <b>30 minutos</b> y solo se puede usar <b>una vez</b>. Si no fuiste tú, ignora este correo: tu contraseña actual sigue funcionando.",
+    ], { url, texto: "Elegir nueva contraseña" }),
+  });
+  await env.PINS.put(k, "1", { expirationTtl: 300 });
+  return json({ ok: true });
+}
+
+async function recuperarCanjear(env, req, json) {
+  const b = await leerCuerpo(req, 2000);
+  const token = String(b.token || ""), nueva = String(b.nueva || "");
+  if (!/^[a-f0-9]{32}$/.test(token)) throw new Err("Enlace inválido o vencido. Pide uno nuevo.", 400);
+  if (!(await env.PINS.get(`reset:${token}`))) throw new Err("Enlace inválido o vencido. Pide uno nuevo.", 410);
+  if (nueva.length < 10) throw new Err("La contraseña debe tener al menos 10 caracteres.", 400);
+  if (nueva.length > 200) throw new Err("Contraseña demasiado larga.", 400);
+  await guardarClave(env, nueva);
+  await env.PINS.delete(`reset:${token}`);
+  return json({ ok: true });
+}
+
 export async function admin(req, env, { json, igual }) {
+
   const url = new URL(req.url);
   const ruta = url.pathname.replace(/^\/api\/admin\/?/, "");
   try {
-    if (!env.ADMIN_PASSWORD) throw new Err("Falta el secreto ADMIN_PASSWORD en el Worker.", 503);
+    // Públicas: recuperar la contraseña por correo (con límite por IP).
+    if (ruta === "recuperar" && req.method === "POST") return await recuperar(env, req, json);
+    if (ruta === "recuperar/canjear" && req.method === "POST") return await recuperarCanjear(env, req, json);
+
+    const guardada = await claveGuardada(env);
+    if (!env.ADMIN_PASSWORD && !guardada) throw new Err("Falta configurar la contraseña del administrador.", 503);
     const guard = env.GUARD.get(env.GUARD.idFromName("__admin"));
     const estado = await (await guard.fetch("https://do/check")).json();
     if (estado.bloqueado) return json({ error: `Demasiados intentos. Espera ${Math.ceil(estado.segundos / 60)} min.` }, 429);
-    if (!igual(req.headers.get("x-admin") || "", env.ADMIN_PASSWORD)) {
+    if (!(await claveValida(env, req.headers.get("x-admin") || "", igual))) {
       await guard.fetch("https://do/fail", { method: "POST" });
       return json({ error: "Contraseña incorrecta." }, 401);
     }
@@ -303,13 +427,48 @@ export async function admin(req, env, { json, igual }) {
 
     if (ruta === "datos" && req.method === "GET") {
       const g = gh(env);
-      const [c, f, p, k, inv] = await Promise.all([g.leer("src/data/choferes.json"), g.leer("src/data/flotas.json"), g.leer(PL_JSON), env.PINS.list({ prefix: "pin:" }), listarInvitaciones(env)]);
-      return json({ choferes: c.datos, flotas: f.datos, planes: p.datos, conPin: k.keys.map((x) => x.name.slice(4)), invitaciones: inv });
+      const [c, f, p, k, inv, msg] = await Promise.all([g.leer("src/data/choferes.json"), g.leer("src/data/flotas.json"), g.leer(PL_JSON), env.PINS.list({ prefix: "pin:" }), listarInvitaciones(env), leerMensajes(env)]);
+      return json({ choferes: c.datos, flotas: f.datos, planes: p.datos, conPin: k.keys.map((x) => x.name.slice(4)), invitaciones: inv, mensajes: msg });
     }
     if (req.method !== "POST") throw new Err("Método no permitido.", 405);
     const raw = await req.text();
     if (raw.length > 20000) throw new Err("Datos demasiado grandes.", 413);
     const b = JSON.parse(raw || "{}");
+
+    if (ruta === "clave") {
+      const actual = String(b.actual || ""), nueva = String(b.nueva || "");
+      if (!(await claveValida(env, actual, igual))) throw new Err("La contraseña actual no es correcta.", 401);
+      if (nueva.length < 10) throw new Err("La nueva contraseña debe tener al menos 10 caracteres.", 400);
+      if (nueva.length > 200) throw new Err("Contraseña demasiado larga.", 400);
+      await guardarClave(env, nueva);
+      return json({ ok: true });
+    }
+
+    if (ruta === "mensaje") {
+      const texto = limpio(b.texto, 600);
+      if (!texto) throw new Err("Escribe el mensaje.", 400);
+      const ids = b.ids === "todos" ? null : (Array.isArray(b.ids) ? b.ids : []).map((x) => limpio(x, 40).toLowerCase()).filter(Boolean);
+      if (ids && !ids.length) throw new Err("Elige al menos un chofer.", 400);
+      const choferes = (await gh(env).leer("src/data/choferes.json")).datos;
+      const destinos = (ids ? choferes.filter((c) => ids.includes(c.id)) : choferes.filter((c) => c.activo !== false)).map((c) => c.id);
+      if (!destinos.length) throw new Err("No hay destinatarios.", 400);
+      const lista = await leerMensajes(env);
+      const m = {
+        id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+        texto, plantilla: limpio(b.plantilla, 20), destinatarios: destinos,
+        creado: new Date().toISOString(), por: "admin",
+      };
+      lista.unshift(m);
+      await env.PINS.put("admin:mensajes", JSON.stringify(lista.slice(0, MAX_MENSAJES)));
+      return json({ ok: true, mensaje: m });
+    }
+    if (ruta === "mensaje/borrar") {
+      const id = limpio(b.id, 40);
+      if (!id) throw new Err("Falta el mensaje.", 400);
+      const lista = (await leerMensajes(env)).filter((m) => m.id !== id);
+      await env.PINS.put("admin:mensajes", JSON.stringify(lista));
+      return json({ ok: true });
+    }
 
     if (ruta === "invitar") {
       const tels = telefonosDe(b.telefonos ?? b.telefono);
@@ -351,7 +510,12 @@ export async function admin(req, env, { json, igual }) {
         if (nuevo && i >= 0) throw new Err("Ya existe un chofer con ese id.");
         if (!nuevo && i < 0) throw new Err("Ese chofer ya no existe.");
         const c = normalizarChofer(b.chofer || {}, nuevo ? null : lista[i]);
-        if (nuevo) { c.fechaAlta = c.fechaAlta || new Date().toISOString().slice(0, 10); lista.push(c); } else lista[i] = c;
+        if (nuevo) {
+          const tope = maxChoferes(env);
+          if (tope && lista.length >= tope) throw new Err(`Estamos en etapa de pruebas: el alta esta limitada a ${tope} choferes.`, 403);
+          c.fechaAlta = c.fechaAlta || new Date().toISOString().slice(0, 10);
+          lista.push(c);
+        } else lista[i] = c;
         return lista;
       }, (l) => validarChoferes(l, flotas));
       const resp = { ok: true, choferes: out };

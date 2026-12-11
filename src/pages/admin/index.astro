@@ -17,6 +17,7 @@ import catalogo from '../../data/catalogo-servicios.json';
         <input id="clave" type="password" autocomplete="current-password" required />
         <p id="err-login" class="err" role="alert" hidden></p>
         <button class="btn-main" type="submit">Entrar</button>
+        <button type="button" id="olvide" class="olvide">¿Olvidaste la contraseña?</button>
       </form>
 
       <div id="app" hidden>
@@ -26,9 +27,11 @@ import catalogo from '../../data/catalogo-servicios.json';
             <button role="tab" id="tab-f" aria-selected="false">Flotas</button>
             <button role="tab" id="tab-p" aria-selected="false">Paquetes</button>
             <button role="tab" id="tab-i" aria-selected="false">Invitaciones</button>
+            <button role="tab" id="tab-m" aria-selected="false">Mensajes</button>
           </div>
           <div class="fila-bar">
             <button id="actualizar" class="ghost" title="Volver a leer choferes e invitaciones">↻ Actualizar</button>
+            <button id="clave-btn" class="ghost">Contraseña</button>
             <button id="salir" class="ghost">Salir</button>
           </div>
         </div>
@@ -76,6 +79,40 @@ import catalogo from '../../data/catalogo-servicios.json';
           </div>
           <div class="herr-tit"><h2>Enlaces activos</h2><span id="inv-cuenta" class="chip"></span></div>
           <ul id="lista-i" class="lista"></ul>
+        </section>
+
+        <section id="sec-m" hidden aria-labelledby="tab-m">
+          <div class="inv-caja">
+            <p class="ayuda">Escribe un aviso y elige a quién va. Al guardarlo aparece en el panel del chofer (con su PIN) y aquí tienes los botones para avisarle por WhatsApp.</p>
+            <div class="inv-fila">
+              <label for="msg-para">Para
+                <select id="msg-para"><option value="todos">Todos los choferes activos</option></select>
+              </label>
+              <label for="msg-plantilla">Plantilla
+                <select id="msg-plantilla">
+                  <option value="">Mensaje libre</option>
+                  <option value="operativo">Operativo en la zona</option>
+                  <option value="turno">Cambio de turno</option>
+                  <option value="pago">Recordatorio de pago</option>
+                  <option value="tarjeta">Tarjeta digital lista</option>
+                  <option value="mantenimiento">Revisión de la unidad</option>
+                </select>
+              </label>
+            </div>
+            <label for="msg-texto">Mensaje
+              <textarea id="msg-texto" rows="4" maxlength="600" placeholder="Ej. Mañana hay operativo en el centro. Evita la zona y avisa si tienes un servicio programado."></textarea>
+            </label>
+            <p class="ayuda msg-cuenta"><span id="msg-cuenta">0</span>/600</p>
+            <div class="herr"><button id="msg-guardar" class="btn-main">Guardar aviso</button></div>
+            <p id="err-msg" class="err" role="alert" hidden></p>
+            <p id="ok-msg" class="ok" role="status" hidden></p>
+            <div id="msg-envio" hidden>
+              <p class="ayuda"><b>Avísales por WhatsApp</b> (el aviso ya está en su panel):</p>
+              <div id="msg-envio-lista" class="chips"></div>
+            </div>
+          </div>
+          <div class="herr-tit"><h2>Avisos enviados</h2><span id="msg-cuenta-h" class="chip"></span></div>
+          <ul id="lista-m" class="lista"></ul>
         </section>
       </div>
     </div>
@@ -171,6 +208,38 @@ import catalogo from '../../data/catalogo-servicios.json';
           <button id="pin-ok" class="btn-main">Listo</button>
         </div>
       </div>
+    </dialog>
+
+    <dialog id="dlg-rec">
+      <div class="pin-box" style="text-align:left">
+        <div class="dlg-cab"><h2>Recuperar contraseña</h2><button type="button" class="ghost" id="cerrar-rec" aria-label="Cerrar">✕</button></div>
+        <p class="ayuda">Te enviamos un enlace a tu correo de administrador. Vale 30 minutos y sirve una sola vez. Requiere que el correo esté configurado en el Worker.</p>
+        <label>Correo del administrador<input id="rec-email" type="email" value="1booksexpert@gmail.com" autocomplete="email" /></label>
+        <p id="rec-msg" class="ayuda" role="status" aria-live="polite"></p>
+        <div class="acciones"><button type="button" id="rec-enviar" class="btn-main">Enviarme el enlace</button></div>
+      </div>
+    </dialog>
+
+    <dialog id="dlg-reset">
+      <form id="form-reset">
+        <div class="dlg-cab"><h2>Nueva contraseña</h2><button type="button" class="ghost" id="cerrar-reset" aria-label="Cerrar">✕</button></div>
+        <p class="ayuda">Elige una contraseña de al menos 10 caracteres. El enlace deja de servir al guardarla.</p>
+        <label>Nueva contraseña<input id="reset-1" type="password" minlength="10" required autocomplete="new-password" /></label>
+        <label>Repite la contraseña<input id="reset-2" type="password" minlength="10" required autocomplete="new-password" /></label>
+        <p id="reset-msg" class="ayuda" role="status" aria-live="polite"></p>
+        <div class="acciones"><button type="submit" class="btn-main">Guardar contraseña</button></div>
+      </form>
+    </dialog>
+
+    <dialog id="dlg-clave">
+      <form id="form-clave">
+        <div class="dlg-cab"><h2>Cambiar contraseña</h2><button type="button" class="ghost" id="cerrar-clave" aria-label="Cerrar">✕</button></div>
+        <p class="ayuda">Se guarda al instante en la nube. La contraseña anterior deja de servir.</p>
+        <label>Contraseña actual<input id="clave-actual" type="password" required autocomplete="current-password" /></label>
+        <label>Nueva contraseña<input id="clave-nueva" type="password" minlength="10" required autocomplete="new-password" /></label>
+        <p id="clave-msg" class="ayuda" role="status" aria-live="polite"></p>
+        <div class="acciones"><button type="submit" class="btn-main">Guardar contraseña</button></div>
+      </form>
     </dialog>
 
     <dialog id="dlg-p">
@@ -336,6 +405,15 @@ import catalogo from '../../data/catalogo-servicios.json';
   .adm li.inv .btn-wa, .adm li.inv button { min-height: 34px; padding: .1rem .7rem; font-size: .86rem; }
   .adm li.inv .sub.venc { color: var(--mal); font-weight: 700; }
   .adm .inv-tel { font-variant-numeric: tabular-nums; }
+  .adm .olvide { justify-self: start; background: none; border: 0; color: #1d4ed8; font-weight: 700; padding: 0; min-height: 36px; text-decoration: underline; cursor: pointer; }
+  .adm .msg-cuenta { text-align: right; margin: -.3rem 0 0; }
+  .adm .chips a.btn-wa { display: inline-flex; align-items: center; text-decoration: none; min-height: 36px; padding: .15rem .75rem; border-radius: 99px; font-size: .9rem; }
+  .adm .msg-item { background: #fff; border: 1px solid var(--linea); border-left: 6px solid var(--tinta); border-radius: .9rem; padding: .85rem; display: grid; gap: .5rem; }
+  .adm .msg-txt { white-space: pre-wrap; overflow-wrap: anywhere; font-weight: 600; line-height: 1.45; }
+  .adm .msg-item .acc { justify-content: space-between; margin-top: 0; }
+  .adm .msg-item details > div { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .5rem; }
+  .adm .msg-item summary { cursor: pointer; min-height: 36px; display: flex; align-items: center; font-weight: 600; color: var(--suave); }
+  .adm .msg-item button { min-height: 34px; padding: .1rem .7rem; font-size: .86rem; }
   @media (max-width: 30rem) { .adm .chofer { grid-template-columns: auto 1fr; } .adm .chofer > .sw { grid-column: 1 / -1; grid-row: auto; justify-self: start; } .adm .tags, .adm .acc { grid-column: 1 / -1; } }
   @media (prefers-reduced-motion: reduce) { .adm * { transition: none !important; } }
 </style>

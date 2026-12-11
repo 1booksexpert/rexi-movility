@@ -162,6 +162,29 @@ Configuración única (en `api/`):
 
 Tras 5 contraseñas incorrectas el editor se bloquea 15 minutos.
 
+### Recuperar o cambiar la contraseña
+
+- En la pantalla de entrada, **¿Olvidaste la contraseña?** pide un enlace al correo del administrador. El enlace vale 30 minutos, sirve una sola vez y se envía con Resend.
+- Ya dentro, el botón **Contraseña** permite cambiarla sabiendo la actual. La nueva se guarda en KV (`admin:clave`) y aplica al instante, sin redeploy.
+- `ADMIN_PASSWORD` sigue funcionando como llave de emergencia si algún día no hay acceso al correo; para rotarla, usa `npx wrangler secret put ADMIN_PASSWORD`.
+
+Para activar el correo (una vez, en `api/`):
+
+1. Crea una cuenta en https://resend.com y un API key.
+2. `node node_modules/wrangler/bin/wrangler.js secret put RESEND_API_KEY` (pega la llave).
+3. Opcional: `... secret put ADMIN_EMAIL` para otro destinatario (por defecto `1booksexpert@gmail.com`) y `... secret put ADMIN_FROM` para el remitente.
+4. Sin `RESEND_API_KEY`, la recuperación responde 503 y el alta de choferes sigue funcionando igual (solo no manda el aviso).
+
+Nota: con el remitente de pruebas de Resend (`onboarding@resend.dev`) solo se puede enviar al correo dueño de la cuenta. Verifica tu dominio para enviar a otros.
+
+### Mensajes a los choferes
+
+`/admin/` > **Mensajes**: elige **Todos** o un chofer, escribe el aviso (o usa una plantilla), guárdalo y mándalo por WhatsApp. El aviso queda en el panel del chofer, en **Avisos de REXI**, y se lee con su PIN. Los últimos 100 avisos se guardan en KV (`admin:mensajes`); cada chofer solo ve los suyos.
+
+### Tope de registros en pruebas
+
+`api/wrangler.toml` fija `MAX_CHOFERES = "50"`. Al llegar al tope, las altas nuevas responden "Estamos en etapa de pruebas…". Cambia el número y redeploy, o pon `0` para quitar el límite.
+
 ## Registro de choferes con vínculo de un solo uso (`/registro/`)
 
 Para dar de alta a un chofer sin capturar sus datos a mano, genera un vínculo personal y mándalo por WhatsApp. El chofer abre `/registro/`, confirma su teléfono, completa su tarjeta y recibe su PIN una sola vez.

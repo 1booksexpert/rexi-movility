@@ -45,6 +45,33 @@ const ID_CHOFER = /^[a-z0-9][a-z0-9-]{1,39}$/;
 const ID_ITEM = /^[a-z0-9][a-z0-9-]{0,59}$/;
 const CLAVES_PAUSA = ["servicios", "tipos", "modalidades", "zonas"];
 
+// Avisos del administrador para un chofer: se leen con su PIN y solo ve los suyos.
+async function mensajesChofer(req, env, choferId) {
+  if (req.method !== "GET") return json({ error: "method" }, 405);
+  const pin = String(req.headers.get("x-pin") || "");
+  if (!pin) return json({ error: "pin" }, 401);
+
+  const guard = env.GUARD.get(env.GUARD.idFromName(choferId));
+  const estado = await (await guard.fetch("https://do/check")).json();
+  if (estado.bloqueado) return json({ error: "bloqueado", reintentar_en_s: estado.segundos }, 429);
+
+  const guardado = await env.PINS.get(`pin:${choferId}`);
+  const ok = guardado && igual(await hashPin(choferId, pin), guardado);
+  if (!ok) {
+    await guard.fetch("https://do/fail", { method: "POST" });
+    return json({ error: "pin" }, 401);
+  }
+  await guard.fetch("https://do/ok", { method: "POST" });
+
+  let lista = [];
+  try { lista = JSON.parse((await env.PINS.get("admin:mensajes")) || "[]"); } catch {}
+  const mias = (Array.isArray(lista) ? lista : [])
+    .filter((m) => Array.isArray(m.destinatarios) && m.destinatarios.includes(choferId))
+    .slice(0, 50)
+    .map((m) => ({ id: m.id, texto: m.texto, creado: m.creado, plantilla: m.plantilla || "" }));
+  return json({ ok: true, mensajes: mias });
+}
+
 async function pausa(req, env, choferId) {
   if (req.method === "GET") {
     let p = null;
@@ -92,6 +119,8 @@ export default {
     // Lo que el chofer activa/desactiva en su cuenta.
     const mp = url.pathname.match(/^\/api\/chofer\/([a-z0-9][a-z0-9-]{1,39})\/pausa$/);
     if (mp) return pausa(req, env, mp[1]);
+    const mm = url.pathname.match(/^\/api\/chofer\/([a-z0-9][a-z0-9-]{1,39})\/mensajes$/);
+    if (mm) return mensajesChofer(req, env, mm[1]);
     const m = url.pathname.match(/^\/api\/trips(?:\/([2-9a-hj-km-np-z]{10}))?(?:\/(loc|end|passenger))?$/);
     if (!m) return json({ error: "not_found" }, 404);
     const [, id, op] = m;

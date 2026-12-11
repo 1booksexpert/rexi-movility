@@ -76,6 +76,15 @@ const grupos = [
             <p class="msg" id="oferta-msg" role="status" aria-live="polite"></p>
           </details>
         )}
+
+        <details class="oferta" id="avisos">
+          <summary>Avisos de REXI</summary>
+          <p class="ayuda">Mensajes que te manda el administrador. Escribe tu PIN para verlos.</p>
+          <label class="campo"><span>Tu PIN</span><input id="avisos-pin" type="password" inputmode="numeric" autocomplete="current-password" /></label>
+          <button class="btn btn-amarillo" type="button" id="avisos-ver">Ver mensajes</button>
+          <p class="msg" id="avisos-msg" role="status" aria-live="polite"></p>
+          <ul class="avisos-lista" id="avisos-lista" hidden></ul>
+        </details>
       </div>
 
       <!-- Viaje activo -->
@@ -141,6 +150,10 @@ const grupos = [
   .panel-app .oferta summary::after { content: '▾'; color: #ffc72c; font-size: 1.25rem; transition: transform .2s; }
   .panel-app .oferta[open] summary::after { transform: rotate(180deg); }
   .panel-app .oferta { display: grid; gap: .8rem; }
+  .panel-app .avisos-lista { list-style: none; display: grid; gap: .6rem; padding: 0; margin: 0; }
+  .panel-app .avisos-lista li { background: #0f172a; border: 1px solid #334155; border-left: 4px solid #ffc72c; border-radius: .7rem; padding: .7rem .8rem; }
+  .panel-app .avisos-lista p { white-space: pre-wrap; overflow-wrap: anywhere; color: #f1f5f9; margin: 0 0 .3rem; }
+  .panel-app .avisos-lista small { color: #94a3b8; }
   .panel-app .oferta fieldset { border: 1px solid #334155; border-radius: .75rem; padding: .6rem .8rem .8rem; display: grid; gap: .1rem; }
   .panel-app .oferta legend { padding: 0 .4rem; color: #ffc72c; font-weight: 700; font-size: .9375rem; }
   .panel-app .oferta .op { display: flex; align-items: center; gap: .7rem; min-height: 44px; cursor: pointer; }
