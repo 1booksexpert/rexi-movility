@@ -594,7 +594,7 @@
     api("historial?id=" + encodeURIComponent(c.id)).then(function (r) {
       var l = r.viajes || [];
       if (!l.length) { $("#hist-msg").textContent = "Todavía no tiene viajes terminados."; return; }
-      $("#hist-msg").textContent = l.length + (l.length === 1 ? " viaje" : " viajes") + " registrados";
+      $("#hist-msg").textContent = l.length === 1 ? "1 viaje registrado" : l.length + " viajes registrados";
       pintarHist(l);
     }).catch(function (e) { $("#hist-msg").textContent = e.message; });
   }
