@@ -326,19 +326,28 @@ function paginaCorreo(env, titulo, parrafos, boton) {
 
 async function enviarCorreo(env, { asunto, texto, html }) {
   if (!env.RESEND_API_KEY) throw new Err("Falta el secreto RESEND_API_KEY en el Worker para enviar correos.", 503);
-  const r = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { authorization: `Bearer ${String(env.RESEND_API_KEY).trim()}`, "content-type": "application/json" },
-    body: JSON.stringify({
-      from: env.ADMIN_FROM || "REXI Movilidad <onboarding@resend.dev>",
-      to: [correoAdmin(env)],
-      subject: asunto,
-      text: texto,
-      html,
-    }),
-  });
-  if (!r.ok) throw new Err("No pude enviar el correo (" + r.status + "): " + (await r.text()).slice(0, 160), 502);
-}
+  if (String(env.RESEND_API_KEY).trim().length < 10) {
+    throw new Err("La llave RESEND_API_KEY se guardó incompleta. Vuelve a cargarla y pega el valor con clic derecho (no con Ctrl+V).", 503);
+  }
+  const remitente = String(env.ADMIN_FROM || "REXI Movilidad <onboarding@resend.dev>").trim();
+  // Algunos proveedores rechazan el formato "Nombre <correo>": reintentamos con el correo solo.
+  const soloCorreo = (remitente.match(/<([^>]+)>/)?.[1] || remitente).trim();
+  const intento = async (from) => {
+    const r = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { authorization: `Bearer ${String(env.RESEND_API_KEY).trim()}`, "content-type": "application/json" },
+      body: JSON.stringify({ from, to: [correoAdmin(env)], subject: asunto, text: texto, html }),
+    });
+    const cuerpo = await r.text().catch(() => "");
+    return { ok: r.ok, status: r.status, cuerpo: (cuerpo || "respuesta vacía").slice(0, 400) };
+  };
+  let r = await intento(remitente);
+  if (!r.ok && r.status >= 400 && r.status < 500 && soloCorreo !== remitente) {
+    const r2 = await intento(soloCorreo);
+    if (r2.ok) r = r2;
+    else r = { ...r2, cuerpo: r.cuerpo + " | " + r2.cuerpo };
+  }
+  if (!r.ok) throw new Err("No pude enviar el correo (" + r.status + "): " + (r.cuerpo || "respuesta vacía de Resend"), 502);}
 
 const hashClave = async (clave, salt) => {
   const e = new TextEncoder();
